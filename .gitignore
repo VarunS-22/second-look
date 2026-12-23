@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.local
+.env*
+.DS_Store
+# Real game downloads stay private
+/data/
+
+# Local tool settings
+.claude/
