@@ -3,7 +3,8 @@ import type { Evaluation } from './engine';
 import type { LichessGame } from './lichess';
 
 const KEY = 'second-look:v1';
-const EVALUATIONS_KEY = 'second-look:evaluations:v1';
+const EVALUATIONS_KEY = 'second-look:evaluations:v2';
+const UNFINISHED_KEY = 'second-look:unfinished:v1';
 
 export interface Saved {
   username: string;
@@ -31,6 +32,7 @@ export function clear(): void {
   try {
     localStorage.removeItem(KEY);
     localStorage.removeItem(EVALUATIONS_KEY);
+    localStorage.removeItem(UNFINISHED_KEY);
   } catch {
     // Nothing was saved, so there is nothing to clear.
   }
@@ -51,5 +53,25 @@ export function saveEvaluation(gameId: string, evaluations: Evaluation[]): void 
     localStorage.setItem(EVALUATIONS_KEY, JSON.stringify({ ...loadEvaluations(), [gameId]: evaluations }));
   } catch {
     // Not saved, so this game will be checked again next time.
+  }
+}
+
+/** Results so far for the game being checked, so a reload carries on instead of starting over. */
+export function loadUnfinished(gameId: string): Evaluation[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(UNFINISHED_KEY) ?? 'null') as
+      | { gameId: string; evaluations: Evaluation[] }
+      | null;
+    return saved?.gameId === gameId && Array.isArray(saved.evaluations) ? saved.evaluations : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveUnfinished(gameId: string, evaluations: Evaluation[]): void {
+  try {
+    localStorage.setItem(UNFINISHED_KEY, JSON.stringify({ gameId, evaluations }));
+  } catch {
+    // Not saved, so a reload will start this game again.
   }
 }

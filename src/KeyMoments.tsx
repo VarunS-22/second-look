@@ -17,7 +17,7 @@ interface PanelProps {
 
 /** The summary at the top of the home screen. */
 export function KeyMomentsPanel({ state, games }: PanelProps) {
-  const { ready, progress, error, moments, retry } = state;
+  const { ready, status, error, seconds, moments, retry } = state;
   const which = games.length === 1 ? 'your latest game' : `your last ${games.length} games`;
 
   if (error) {
@@ -33,8 +33,13 @@ export function KeyMomentsPanel({ state, games }: PanelProps) {
     return (
       <section className="panel">
         <h2>Looking for key moments in {which}…</h2>
-        <progress value={progress} aria-label="Checking games" />
-        <p className="muted small">Stockfish is running on this device. Keep this page open.</p>
+        <progress value={status.game && (status.game - 1 + status.fraction) / games.length} aria-label="Checking games" />
+        <p>
+          {status.game
+            ? `Checking game ${status.game} of ${games.length}: ${Math.round(status.fraction * 100)}%`
+            : 'Loading Stockfish (2 MB)…'}
+        </p>
+        <p className="muted small">Keep this page open and your screen on. If you leave, it picks up where it stopped.</p>
       </section>
     );
   }
@@ -60,6 +65,7 @@ export function KeyMomentsPanel({ state, games }: PanelProps) {
         ))}
       </ol>
       <a className="button primary" href="#moment/1">Start with the biggest</a>
+      {seconds !== undefined && <p className="muted small">Checked in {seconds} seconds on this device.</p>}
     </section>
   );
 }

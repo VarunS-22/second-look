@@ -127,7 +127,7 @@ We talk to it in **UCI**, a language of plain text messages that most chess prog
 → isready
 ← readyok
 → position fen r3k2r/... b - - 0 19    Here is a position.
-→ go nodes 20000 movetime 1000     Look at 20,000 positions, or stop after 1 second.
+→ go nodes 30000 movetime 1000     Look at 30,000 positions, or stop after 1 second.
 ← info depth 9 score cp 50 nodes 5997 pv b1c3 b8c6
 ← info depth 10 score cp 32 nodes 25009 pv g1f3 b8c6
 ← bestmove g1f3                    Done.
@@ -152,10 +152,10 @@ Code: [`src/moments.ts`](../src/moments.ts)
 
 **From score to winning chance.** Losing a knight when the game is even is a disaster. Losing one when you're already two queens ahead hardly matters. Raw scores can't tell those apart, so we use Lichess's formula to turn each score into a winning chance from 0 to 100.
 
-**Two passes.** Every position gets a quick look (20,000 nodes). Only moves that seem to have cost you 10 points or more get a careful one (200,000 nodes). This keeps it bearable on a phone.
+**Two passes.** Every position gets a quick look (8,000 nodes, or 0.3 seconds at most). Only the five most suspicious moves in each game get a careful one (30,000 nodes, or 1 second at most), and the app only talks about moves that had it. The first version did about five times this work and was too slow on a real phone. In a test on ten games, the lighter check caught nearly the same mistakes.
 
-**What counts.** We show up to four moments: moves that cost 20 points or more, plus the costliest mistake from each game you lost. That second rule came from testing on a real loss where the worst move cost 19 points, so the app had nothing to say about it.
+**What counts.** We show up to four moments: moves that cost 15 points or more, plus the costliest mistake from each game you lost. That second rule came from testing on a real loss where no move was bad enough to count, so the app had nothing to say about it.
 
 **Only saying what we know.** "Wins a knight" comes from playing out Stockfish's line and counting the captures until they stop. That way a fair trade isn't called a win. If the line ends mid-exchange, the app doesn't claim anything was won.
 
-**Saving results.** They go into `localStorage` after each game, so no game is checked twice.
+**Surviving interruptions.** Phones pause background work, screens lock and people reload pages. Quick results are saved after every position, so the app carries on from there. If Stockfish stops answering, the app starts a fresh copy and continues. Finished games are saved too, so none is checked twice.

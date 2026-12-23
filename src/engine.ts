@@ -10,6 +10,8 @@ export interface Evaluation {
   mate?: number;
   /** The best moves for both sides from here, as squares: "g1f3". */
   line: string[];
+  /** True once a longer, more reliable look has been taken. */
+  careful?: boolean;
 }
 
 export interface Limit {
@@ -53,8 +55,8 @@ export class Engine {
   ): Promise<Engine> {
     const engine = new Engine(port);
     try {
-      await engine.ask(['uci'], (line) => line === 'uciok', 60_000);
-      await engine.ask(['setoption name Hash value 16', 'isready'], (line) => line === 'readyok', 30_000);
+      await engine.ask(['uci'], (line) => line === 'uciok', 45_000);
+      await engine.ask(['setoption name Hash value 16', 'isready'], (line) => line === 'readyok', 10_000);
       return engine;
     } catch (error) {
       engine.stop();
@@ -89,7 +91,7 @@ export class Engine {
         latest = parseInfo(line, whiteToMove) ?? latest;
         return line.startsWith('bestmove');
       },
-      limit.ms + 30_000,
+      limit.ms + 10_000,
     );
     if (!latest) throw new EngineError('Stockfish gave no answer for a position.');
     return latest;

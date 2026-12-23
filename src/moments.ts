@@ -5,13 +5,23 @@ import { replay, resultFor, sideOf } from './game';
 import type { Position } from './game';
 import type { Color, LichessGame } from './lichess';
 
-/** First look at every position, then a longer look at suspicious moves only. */
-const QUICK: Limit = { nodes: 20_000, ms: 1_000 };
-const CAREFUL: Limit = { nodes: 200_000, ms: 3_000 };
+/**
+ * A quick look at every position, then a longer look at the most suspicious moves.
+ * The time caps keep two games under about a minute even on a slow phone.
+ */
+const QUICK: Limit = { nodes: 8_000, ms: 300 };
+const CAREFUL: Limit = { nodes: 30_000, ms: 1_000 };
+/** Quick looks are rough, so moves slightly below the mistake line get a second look too. */
+const SUSPICIOUS = 8;
+const MAX_SECOND_LOOKS = 5;
 
-/** Points of winning chance a move must cost to be a mistake, and a big one. */
+/**
+ * Points of winning chance a move must cost to be a mistake, and a big one.
+ * Results vary by a few points between runs. At 20, two moves in a test game kept
+ * dropping in and out; at 15 there is room for that.
+ */
 const MISTAKE = 10;
-const BIG_MISTAKE = 20;
+const BIG_MISTAKE = 15;
 export const MAX_MOMENTS = 4;
 
 /**
@@ -31,37 +41,54 @@ export function winningChance(evaluation: Evaluation, side: Color): number {
 /** Finished positions need no engine. */
 function finished(position: Position): Evaluation | null {
   const chess = new Chess(position.fen);
-  if (chess.isCheckmate()) return { mate: position.turn === 'white' ? -1 : 1, line: [] };
-  if (chess.isStalemate() || chess.isInsufficientMaterial()) return { cp: 0, line: [] };
+  if (chess.isCheckmate()) return { mate: position.turn === 'white' ? -1 : 1, line: [], careful: true };
+  if (chess.isStalemate() || chess.isInsufficientMaterial()) return { cp: 0, line: [], careful: true };
   return null;
 }
 
-/** Evaluates every position in a game. Reports progress from 0 to 1. */
+export interface EvaluateOptions {
+  /** Quick results from an earlier visit, so an interrupted check can carry on. */
+  known?: Evaluation[];
+  /** Called with all quick results so far, so they can be saved. */
+  onQuick?: (results: Evaluation[]) => void;
+  /** Called with a number from 0 to 1. */
+  onProgress?: (fraction: number) => void;
+}
+
+/** Evaluates every position in a game. */
 export async function evaluateGame(
   engine: Pick<Engine, 'evaluate'>,
   game: LichessGame,
   side: Color,
-  onProgress: (fraction: number) => void = () => {},
+  { known = [], onQuick, onProgress }: EvaluateOptions = {},
 ): Promise<Evaluation[]> {
   const positions = replay(game);
-  const results: Evaluation[] = [];
-  for (const [i, position] of positions.entries()) {
-    results.push(finished(position) ?? (await engine.evaluate(position.fen, QUICK)));
-    onProgress(((i + 1) / positions.length) * 0.4);
+  const results = known.slice(0, positions.length);
+  for (let i = results.length; i < positions.length; i++) {
+    results.push(finished(positions[i]) ?? (await engine.evaluate(positions[i].fen, QUICK)));
+    onQuick?.(results);
+    onProgress?.(((i + 1) / positions.length) * 0.6);
   }
 
-  const recheck = new Set<number>();
-  positions.forEach((position, i) => {
-    if (position.move?.by !== side) return;
-    const drop = winningChance(results[i - 1], side) - winningChance(results[i], side);
-    if (drop >= MISTAKE) recheck.add(i - 1).add(i);
-  });
+  const suspects = positions
+    .map((position, i) => ({
+      i,
+      drop:
+        position.move?.by === side ? winningChance(results[i - 1], side) - winningChance(results[i], side) : 0,
+    }))
+    .filter(({ drop }) => drop >= SUSPICIOUS)
+    .sort((a, b) => b.drop - a.drop)
+    .slice(0, MAX_SECOND_LOOKS);
+  const recheck = new Set(suspects.flatMap(({ i }) => [i - 1, i]));
   let done = 0;
   for (const i of recheck) {
-    results[i] = finished(positions[i]) ?? (await engine.evaluate(positions[i].fen, CAREFUL));
-    onProgress(0.4 + (++done / recheck.size) * 0.6);
+    results[i] = finished(positions[i]) ?? {
+      ...(await engine.evaluate(positions[i].fen, CAREFUL)),
+      careful: true,
+    };
+    onProgress?.(0.6 + (++done / recheck.size) * 0.4);
   }
-  onProgress(1);
+  onProgress?.(1);
   return results;
 }
 
@@ -139,12 +166,13 @@ export interface Moment {
   replyFound: boolean;
 }
 
-/** Every move of yours that cost at least 10 points. */
+/** Every move of yours that cost at least 10 points, going by careful looks only. */
 export function findMoments(game: LichessGame, username: string, evaluations: Evaluation[]): Moment[] {
   const side = sideOf(game, username);
   const positions = replay(game);
   return positions.flatMap((after, ply) => {
     if (after.move?.by !== side) return [];
+    if (!evaluations[ply - 1].careful || !evaluations[ply].careful) return [];
     const before = positions[ply - 1];
     const chanceBefore = winningChance(evaluations[ply - 1], side);
     const chanceAfter = winningChance(evaluations[ply], side);

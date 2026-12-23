@@ -111,12 +111,12 @@ group('finding key moments', () => {
     players: { white: { user: { id: 'rival', name: 'Rival' } }, black: { user: { id: 'learner', name: 'Learner' } } },
     moves: 'e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#',
   };
-  const flat = (): Evaluation[] => Array.from({ length: 8 }, () => ({ cp: 0, line: [] }));
+  const flat = (): Evaluation[] => Array.from({ length: 8 }, () => ({ cp: 0, line: [], careful: true }));
 
   it('finds the mistake and whether the opponent used it', () => {
     const evaluations = flat();
-    evaluations[5] = { cp: 20, line: ['g7g6', 'h5f3'] };
-    evaluations[6] = { mate: 1, line: ['h5f7'] };
+    evaluations[5] = { cp: 20, line: ['g7g6', 'h5f3'], careful: true };
+    evaluations[6] = { mate: 1, line: ['h5f7'], careful: true };
     evaluations[7] = { mate: 1, line: [] };
     const [moment, ...rest] = findMoments(game, 'Learner', evaluations);
     expect(rest).toEqual([]);
@@ -127,13 +127,13 @@ group('finding key moments', () => {
 
   it("never blames you for your opponent's mistakes", () => {
     const evaluations = flat();
-    for (const i of [5, 6, 7]) evaluations[i] = { cp: -900, line: ['g7g6'] };
+    for (const i of [5, 6, 7]) evaluations[i] = { cp: -900, line: ['g7g6'], careful: true };
     expect(findMoments(game, 'Learner', evaluations)).toEqual([]);
   });
 
   it('keeps the four biggest, biggest first', () => {
     const base = findMoments(game, 'Learner', [
-      ...flat().slice(0, 5), { cp: 0, line: ['g7g6'] }, { mate: 1, line: ['h5f7'] }, { mate: 1, line: [] },
+      ...flat().slice(0, 5), { cp: 0, line: ['g7g6'], careful: true }, { mate: 1, line: ['h5f7'], careful: true }, { mate: 1, line: [] },
     ])[0];
     const moments = [30, 45, 10, 25, 5].map((chanceAfter) => ({ ...base, lost: false, chanceBefore: 50, chanceAfter }));
     expect(pickMoments(moments).map((m) => m.chanceAfter)).toEqual([5, 10, 25, 30]);
@@ -145,7 +145,7 @@ group('finding key moments', () => {
     const wins = [5, 10, 15, 20, 35].map((after) => make('won', false, after));
     const losses = [make('lost', true, 38), make('lost', true, 33)];
     expect(pickMoments([...wins, ...losses]).map((m) => m.chanceAfter)).toEqual([5, 10, 15, 33]);
-    expect(pickMoments([make('won', false, 35)])).toEqual([]);
+    expect(pickMoments([make('won', false, 38)])).toEqual([]);
   });
 
   it('looks twice only at suspicious moves, and never at checkmate', async () => {
@@ -157,11 +157,34 @@ group('finding key moments', () => {
         return fen.includes('w') && fen.endsWith(' 4') ? { mate: 1, line: ['h5f7'] } : { cp: 0, line: ['g7g6'] };
       },
     };
-    const results = await evaluateGame(engine, game, 'black', (fraction) => (progress = fraction));
+    const results = await evaluateGame(engine, game, 'black', { onProgress: (fraction) => (progress = fraction) });
     expect(results).toHaveLength(8);
-    expect(results[7]).toEqual({ mate: 1, line: [] });
-    expect(asked.filter((entry) => entry.endsWith(':200000'))).toEqual(['3b:200000', '4w:200000']);
+    expect(results[7]).toEqual({ mate: 1, line: [], careful: true });
+    expect(asked.filter((entry) => entry.endsWith(':30000'))).toEqual(['3b:30000', '4w:30000']);
     expect(asked).toHaveLength(9);
     expect(progress).toBe(1);
+  });
+
+  it('carries on from saved results instead of starting over', async () => {
+    const saved: Evaluation[][] = [];
+    let calls = 0;
+    const engine = {
+      async evaluate() {
+        calls++;
+        return { cp: 0, line: ['g7g6'] };
+      },
+    };
+    const known = flat().slice(0, 5);
+    const results = await evaluateGame(engine, game, 'white', { known, onQuick: (r) => saved.push([...r]) });
+    expect(calls).toBe(2); // positions 5 and 6; position 7 is checkmate
+    expect(saved.map((r) => r.length)).toEqual([6, 7, 8]);
+    expect(results).toHaveLength(8);
+    expect(known).toHaveLength(5);
+  });
+
+  it('says nothing about moves that only had a quick look', () => {
+    const evaluations = flat();
+    evaluations[6] = { mate: 1, line: ['h5f7'] };
+    expect(findMoments(game, 'Learner', evaluations)).toEqual([]);
   });
 });
