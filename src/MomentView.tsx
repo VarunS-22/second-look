@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Chess } from 'chess.js';
 import { Board } from './Board';
 import type { Arrow } from './Board';
-import { Engine } from './engine';
+import { isExplained, problemsWith, reasonsFor, sentence, tellStory } from './explain';
+import type { Why } from './explain';
 import type { Position } from './game';
 import { opponentOf } from './KeyMoments';
-import { LESSONS, forcingMoves, isForcing, judge, lessonFor, momentKey, play, playLine } from './lesson';
+import { LearnView } from './LearnView';
+import { LESSONS, explainMoment, forcingMoves, isForcing, judge, lessonFor, momentKey, play } from './lesson';
 import type { Answer, Verdict } from './lesson';
 import type { Color, LichessGame } from './lichess';
 import { outcome } from './moments';
 import type { Moment, Option } from './moments';
+import { StageContext, useStage } from './stage';
+import type { Scene } from './stage';
+import { useEngine } from './useEngine';
+import { useStory } from './useStory';
 
 const name = (color: Color) => (color === 'white' ? 'White' : 'Black');
 const arrow = ({ from, to }: { from: string; to: string }, colour: Arrow['colour']): Arrow => ({ from, to, colour });
@@ -19,28 +26,13 @@ function Described({ option }: { option: Option }) {
   return <><strong>{option.san}</strong>{result && `, which ${result}`}</>;
 }
 
-/** Starts Stockfish the first time it's needed and stops it when you leave. */
-function useEngine() {
-  const engine = useRef<Promise<Engine>>(undefined);
-  useEffect(
-    () => () => {
-      void engine.current?.then((running) => running.stop(), () => {});
-      engine.current = undefined;
-    },
-    [],
-  );
-  return {
-    get: () => (engine.current ??= Engine.start()),
-    /** After a failure, the next question gets a fresh engine. */
-    reset: () => {
-      void engine.current?.then((running) => running.stop(), () => {});
-      engine.current = undefined;
-    },
-  };
-}
+/** The move that led to a position, with everything chess.js knows about it. */
+const moveInto = (fen: string, position: Position) =>
+  new Chess(fen).move({ from: position.move!.from, to: position.move!.to, promotion: 'q' });
 
 interface StepProps {
   moment: Moment;
+  why: Why;
   answer: Answer;
   onAnswer: (answer: Answer) => void;
 }
@@ -88,14 +80,10 @@ function Scan({ moment, answer, onAnswer }: StepProps) {
     [found, finished],
   );
 
+  useStage({ position: moment.before, arrows, onMove: finished ? undefined : onMove });
+
   return (
     <>
-      <Board
-        position={moment.before}
-        orientation={moment.side}
-        arrows={arrows}
-        onMove={finished ? undefined : onMove}
-      />
       <h1>Find every check and capture you had</h1>
       <p aria-live="polite">{message || 'Tap a piece, then where it would go. Good or bad, find them all.'}</p>
       {finished ? (
@@ -120,14 +108,31 @@ function Choose({ moment, answer, onAnswer }: StepProps) {
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
   const latest = useRef<Position>(undefined);
+  const seenReply = useRef(false);
   const them = name(moment.side === 'white' ? 'black' : 'white');
   const san = choice?.move?.san;
+  const story = useMemo(
+    () =>
+      choice && verdict && !verdict.good
+        ? tellStory(moment.before.fen, [moveInto(moment.before.fen, choice).lan, ...(verdict.reply?.line ?? [])], moment.side)
+        : undefined,
+    [choice, verdict],
+  );
+  const problems = useMemo(
+    () => (story ? problemsWith(moment.before.fen, moveInto(moment.before.fen, choice!)) : []),
+    [story],
+  );
+  const strengths = useMemo(
+    () => (verdict?.good ? sentence(reasonsFor(moment.before.fen, moveInto(moment.before.fen, choice!)).slice(0, 3)) : ''),
+    [verdict],
+  );
 
   async function onMove(from: string, to: string) {
     const position = play(moment.before.fen, from, to);
     if (!position) return;
     latest.current = position;
     setChoice(position);
+    playback.restart();
     setVerdict(undefined);
     setFailed(false);
     try {
@@ -135,6 +140,7 @@ function Choose({ moment, answer, onAnswer }: StepProps) {
       if (latest.current !== position) return;
       setVerdict(result);
       if (!result.good) setTries((n) => n + 1);
+      if (position.move!.san === moment.after.move!.san) seenReply.current = true;
     } catch {
       engine.reset();
       if (latest.current === position) setFailed(true);
@@ -148,26 +154,18 @@ function Choose({ moment, answer, onAnswer }: StepProps) {
     setFailed(false);
   }
 
-  function next(solved: boolean) {
-    // Guessing the reply is only fair if it's a check or capture you haven't just been shown.
-    const seen = verdict && !verdict.good && san === moment.after.move!.san;
-    const ask = moment.reply && isForcing(moment.reply.san) && !seen;
-    onAnswer({ ...answer, solved, step: ask ? 'reply' : 'review' });
+  function next() {
+    // Guessing the reply is only fair if it's a check or capture you haven't already been shown.
+    const ask = moment.reply && isForcing(moment.reply.san) && !seenReply.current;
+    onAnswer({ ...answer, solved: tries === 0, step: ask ? 'reply' : 'review' });
   }
+  const showAnswer = () => onAnswer({ ...answer, solved: false, step: 'review' });
 
-  const arrows = useMemo(
-    () => (verdict && !verdict.good && verdict.reply ? [arrow(verdict.reply, 'red')] : []),
-    [verdict],
-  );
+  const playback = useStory(story, moment.before, moment.side, 0);
+  useStage({ position: story ? playback.position : (choice ?? moment.before), onMove: choice ? undefined : onMove });
 
   return (
     <>
-      <Board
-        position={choice ?? moment.before}
-        orientation={moment.side}
-        arrows={arrows}
-        onMove={choice ? undefined : onMove}
-      />
       <h1>{choice ? `You chose ${san}` : 'What would you play now?'}</h1>
       <div aria-live="polite">
         {!choice && <p>Before you decide, picture {them}'s checks and captures after your move.</p>}
@@ -175,27 +173,31 @@ function Choose({ moment, answer, onAnswer }: StepProps) {
         {failed && <p>Stockfish couldn't check that move. You can try again or carry on.</p>}
         {verdict?.good && (
           <p>
-            {san === moment.better.san ? (
-              <>That's the strongest move{outcome(moment.better) && <>. It {outcome(moment.better)}</>}.</>
-            ) : (
-              <>Good choice. It's about as strong as the best move, {moment.better.san}.</>
-            )}
+            {san === moment.better.san
+              ? "That's the strongest move. "
+              : `Good choice. It's about as strong as the best move, ${moment.better.san}. `}
+            {strengths}
           </p>
         )}
-        {verdict && !verdict.good && (
+        {story && (
           <p>
             {san === moment.after.move!.san && "That's what you played in the game. "}
-            {verdict.reply ? <>{them} could answer <Described option={verdict.reply} />.</> : 'There was something better.'}
+            {problems.length
+              ? problems.join(' ')
+              : story.net < 0
+                ? `It gives ${them} a way to win something. Play it out to see how.`
+                : 'Nothing is lost straight away, but you had something better.'}
           </p>
         )}
       </div>
+      {playback.view}
       {verdict?.good ? (
-        <button className="primary wide" onClick={() => next(tries === 0)}>Continue</button>
+        <button className="primary wide" onClick={next}>Continue</button>
       ) : (
         <>
           {(verdict || failed) && <button className="primary wide" onClick={again}>Try another move</button>}
-          {(tries > 0 || failed) && <button className="wide" onClick={() => next(false)}>Show me the answer</button>}
-          {!choice && !tries && <button className="wide" onClick={() => next(false)}>I'm not sure</button>}
+          {(tries > 0 || failed) && <button className="wide" onClick={showAnswer}>Show me the answer</button>}
+          {!choice && !tries && <button className="wide" onClick={showAnswer}>I'm not sure, show me</button>}
         </>
       )}
     </>
@@ -203,28 +205,29 @@ function Choose({ moment, answer, onAnswer }: StepProps) {
 }
 
 /** Step 3: see your real move from the other side of the board. */
-function Reply({ moment, answer, onAnswer }: StepProps) {
+function Reply({ moment, why, answer, onAnswer }: StepProps) {
+  const playback = useStory(why.chosenStory, moment.before, moment.side, 0);
   const [guess, setGuess] = useState<string | null>();
   const reply = moment.reply!;
   const them = name(moment.side === 'white' ? 'black' : 'white');
   const played = moment.after.move!.san;
   const answered = guess !== undefined;
-  const arrows = useMemo(() => (answered ? [arrow(reply, 'red')] : []), [answered]);
+  const arrows = useMemo(() => (answered && playback.step === 0 ? [arrow(reply, 'red')] : []), [answered, playback.step]);
+  useStage({
+    position: playback.position,
+    arrows,
+    onMove: answered ? undefined : (from, to) => setGuess(play(moment.after.fen, from, to)?.move?.san ?? null),
+  });
 
   return (
     <>
-      <Board
-        position={moment.after}
-        orientation={moment.side}
-        arrows={arrows}
-        onMove={answered ? undefined : (from, to) => setGuess(play(moment.after.fen, from, to)?.move?.san ?? null)}
-      />
       <h1>In the game you played {played}. What's {them}'s best check or capture?</h1>
       <p aria-live="polite">
         {!answered && <>Play it for {them}.</>}
         {answered && (guess === reply.san ? "That's it: " : guess ? `${guess} is possible, but the best is ` : 'It was ')}
         {answered && <><Described option={reply} />.</>}
       </p>
+      {answered && playback.view}
       {answered ? (
         <button className="primary wide" onClick={() => onAnswer({ ...answer, step: 'review' })}>What to take away</button>
       ) : (
@@ -234,67 +237,90 @@ function Reply({ moment, answer, onAnswer }: StepProps) {
   );
 }
 
-const LINE_LENGTH = 5;
+interface ReviewProps extends Omit<StepProps, 'onAnswer'> {
+  onAgain: () => void;
+  next: string;
+  here: string;
+}
 
-/** Step 4: the takeaway, with both lines to play through. */
-function Review({ moment, answer, onAgain, next }: { moment: Moment; answer: Answer; onAgain: () => void; next: string }) {
-  const { better, reply } = moment;
+/** Step 4: why one move was strong and the other wasn't, with both played out. */
+function Review({ moment, why, answer, onAgain, next, here }: ReviewProps) {
+  const { better } = moment;
   const played = moment.after.move!.san;
   const [showing, setShowing] = useState<'played' | 'better'>('better');
-  const [step, setStep] = useState(0);
-  const option = showing === 'better' ? better : reply;
-  const start = showing === 'better' ? moment.before : moment.after;
-  const positions = useMemo(
-    () => [start, ...(option ? playLine(start.fen, option.line.slice(0, LINE_LENGTH)) : [])],
-    [showing, moment],
-  );
+  const isBetter = showing === 'better';
+  const story = isBetter ? why.betterStory : why.chosenStory;
+  const playback = useStory(story, moment.before, moment.side);
   const arrows = useMemo(
-    () => (step === 0 && option ? [arrow(option, showing === 'better' ? 'green' : 'red')] : []),
-    [step, showing, moment],
+    () => (playback.atStart ? [isBetter ? arrow(better, 'green') : arrow(moment.after.move!, 'red')] : []),
+    [playback.atStart, showing],
   );
+  useStage({ position: playback.position, arrows });
   const show = (which: 'played' | 'better') => {
     setShowing(which);
-    setStep(0);
+    playback.restart();
   };
 
   return (
     <>
-      <Board position={positions[step]} orientation={moment.side} arrows={arrows} />
-      <div className="toggle" role="group" aria-label="Show on the board">
-        <button aria-pressed={showing === 'better'} onClick={() => show('better')}>Better: {better.san}</button>
-        <button aria-pressed={showing === 'played'} onClick={() => show('played')}>After {played}</button>
+      <div className="toggle" role="group" aria-label="Which move to look at">
+        <button aria-pressed={isBetter} onClick={() => show('better')}>Better: {better.san}</button>
+        <button aria-pressed={!isBetter} onClick={() => show('played')}>You: {played}</button>
       </div>
-      {positions.length > 1 && (
-        <div className="line" role="group" aria-label="How it could go">
-          <button onClick={() => setStep(step - 1)} disabled={step === 0} aria-label="Back">‹</button>
-          <span>
-            {positions.slice(1).map((position, i) => (
-              <button key={i} aria-current={step === i + 1 || undefined} onClick={() => setStep(i + 1)}>
-                {position.move!.san}
-              </button>
-            ))}
-          </span>
-          <button onClick={() => setStep(step + 1)} disabled={step === positions.length - 1} aria-label="Forward">›</button>
-        </div>
+      {isBetter ? (
+        <>
+          <h1>Why {better.san} is strong</h1>
+          {why.strengths.length > 0 && (
+            <ul className="reasons">
+              {why.strengths.map((reason) => <li key={reason}>{sentence([reason])}</li>)}
+            </ul>
+          )}
+          {why.comparison.length > 0 && (
+            <p>A few moves later, compared with {played}: {why.comparison.join(', and ')}.</p>
+          )}
+          {why.strengths.length > 0 && why.chosenStory.net < 0 && why.betterStory.net >= 0 && (
+            <p>It also avoids losing material, which {played} does.</p>
+          )}
+          {!why.strengths.length && !why.comparison.length && (
+            <p>{why.betterStory.net > 0 ? 'Play it out to see what it wins.' : 'Its point is what it avoids. Look at your move to see.'}</p>
+          )}
+        </>
+      ) : (
+        <>
+          <h1>Why {played} is weaker</h1>
+          {why.problems.map((problem) => <p key={problem}>{problem}</p>)}
+          {why.verdict && <p>{why.verdict}</p>}
+          {!why.problems.length && !why.verdict && (
+            <p>
+              {why.chosenStory.net < 0
+                ? `It gives ${name(moment.after.turn)} a way to win something. Play it out to see how.`
+                : why.comparison.length
+                  ? `Nothing is lost, but after ${better.san}, ${why.comparison.join(', and ')}.`
+                  : 'Nothing is lost straight away.'}
+            </p>
+          )}
+          {moment.reply && (
+            <p className="muted small">
+              {moment.replyFound ? 'Your opponent found the best answer.' : "Your opponent didn't find the best answer, so you got away with it."}
+            </p>
+          )}
+        </>
       )}
-      <p>
-        {showing === 'better' ? (
-          <><strong>{better.san}</strong> was the strongest move{outcome(better) && <>. It {outcome(better)}</>}.</>
-        ) : reply ? (
-          <>
-            {name(moment.after.turn)}'s best answer was <Described option={reply} />.{' '}
-            {moment.replyFound ? 'Your opponent found it.' : "Your opponent didn't play it."}
-          </>
-        ) : (
-          'This ended the game.'
-        )}{' '}
-        Your winning chances were {Math.round(moment.chanceBefore)}% before {played} and{' '}
-        {Math.round(moment.chanceAfter)}% after.
-      </p>
+      {!isExplained(why) && (
+        <p className="muted">
+          This one is subtle: the difference builds up slowly over many moves. Don't worry if you can't see it.
+        </p>
+      )}
+      {playback.view}
       <p className="habit">{LESSONS[lessonFor(moment)].habit}</p>
-      {answer.total > 0 && (
-        <p className="muted small">You found {answer.found.length} of {answer.total} checks and captures.</p>
+      <a className="button wide" href={`${here}/learn`}>How do I do that?</a>
+      {!isForcing(better.san) && lessonFor(moment) !== 'plan' && (
+        <a className="button wide" href={`${here}/pieces`}>Which of my pieces needs help here?</a>
       )}
+      <p className="muted small">
+        Your winning chances: {Math.round(moment.chanceBefore)}% before {played}, {Math.round(moment.chanceAfter)}% after.
+        {answer.total > 0 && ` You found ${answer.found.length} of ${answer.total} checks and captures.`}
+      </p>
       <a className="button primary wide" href={next}>{next === '#finish' ? 'Finish the lesson' : 'Next moment'}</a>
       <button className="wide" onClick={onAgain}>Do this one again</button>
     </>
@@ -307,13 +333,15 @@ interface Props {
   games: LichessGame[];
   answers: Record<string, Answer>;
   onAnswer: (answer: Answer) => void;
+  /** Which skill to teach instead of asking questions, if any. */
+  learning?: 'learn' | 'pieces';
 }
 
 const STEPS = ['scan', 'choose', 'reply', 'review'] as const;
 const FRESH: Answer = { step: 'scan', found: [], total: 0 };
 
 /** One moment as a short lesson, one question per screen. */
-export function MomentView({ moments, index, games, answers, onAnswer }: Props) {
+export function MomentView({ moments, index, games, answers, onAnswer, learning }: Props) {
   const moment = moments[index];
   const answer = answers[momentKey(moment)] ?? FRESH;
   const undone = moments.findIndex((m, i) => i !== index && answers[momentKey(m)]?.step !== 'review');
@@ -321,33 +349,48 @@ export function MomentView({ moments, index, games, answers, onAnswer }: Props) 
   const ahead = moments.findIndex((m, i) => i > index && answers[momentKey(m)]?.step !== 'review');
   const next = ahead !== -1 ? ahead : undone;
 
+  const why = explainMoment(moment);
+  const [scene, setScene] = useState<Scene>({ position: moment.before });
+
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [answer.step]);
+  }, [answer.step, learning]);
 
-  const props = { moment, answer, onAnswer };
+  const props = { moment, why, answer, onAnswer };
+  const here = `#moment/${index + 1}`;
   return (
+    <StageContext value={setScene}>
     <main className="moment">
       <nav aria-label="Lesson">
-        <a href="#">‹ Home</a>
+        {learning ? <a href={here}>‹ Back</a> : <a href="#">‹ Home</a>}
         <span className="muted">
-          Moment {index + 1} of {moments.length}, step {STEPS.indexOf(answer.step) + 1} of {STEPS.length}
+          Moment {index + 1} of {moments.length}
+          {!learning && `, step ${STEPS.indexOf(answer.step) + 1} of ${STEPS.length}`}
         </span>
       </nav>
       <p className="muted">
         Move {moment.moveNumber} against {opponentOf(moment, games)}. You are {name(moment.side)}.
       </p>
-      {answer.step === 'scan' && <Scan {...props} />}
-      {answer.step === 'choose' && <Choose {...props} />}
-      {answer.step === 'reply' && <Reply {...props} />}
-      {answer.step === 'review' && (
+      <Board {...scene} orientation={moment.side} />
+      {learning ? (
+        <LearnView lesson={learning === 'pieces' ? 'plan' : lessonFor(moment)} moment={moment} back={here} />
+      ) : answer.step === 'scan' ? (
+        <Scan {...props} />
+      ) : answer.step === 'choose' ? (
+        <Choose {...props} />
+      ) : answer.step === 'reply' ? (
+        <Reply {...props} />
+      ) : (
         <Review
           moment={moment}
+          why={why}
           answer={answer}
           onAgain={() => onAnswer(FRESH)}
           next={next === -1 ? '#finish' : `#moment/${next + 1}`}
+          here={here}
         />
       )}
     </main>
+    </StageContext>
   );
 }

@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from 'vitest';
 import type { Engine } from '../src/engine';
 import type { LichessGame } from '../src/lichess';
-import { forcingMoves, judge, legalMoves, lessonFor, pickFocus, play, playLine, sessionGames } from '../src/lesson';
+import { forcingMoves, judge, legalMoves, lessonFor, pickFocus, play, sessionGames } from '../src/lesson';
 import type { Session } from '../src/lesson';
 import { describe } from '../src/moments';
 import type { Moment, Option } from '../src/moments';
@@ -45,10 +45,6 @@ group('playing on the board', () => {
     expect(play(FREE_KNIGHT, 'd1', 'h8')).toBeNull();
     expect(legalMoves(FREE_KNIGHT).get('d1')).toContain('d5');
   });
-
-  it('plays out a line', () => {
-    expect(playLine(FREE_KNIGHT, ['d1d5', 'e8e7']).map((p) => p.move!.san)).toEqual(['Rxd5', 'Ke7']);
-  });
 });
 
 group('judging a move', () => {
@@ -80,8 +76,25 @@ group('choosing a lesson', () => {
   it('separates what you missed from what you allowed', () => {
     expect(lessonFor(moment())).toBe('chances');
     expect(lessonFor(moment({ better: quiet, reply: option('Nxe2', 3) }))).toBe('replies');
-    expect(lessonFor(moment({ better: quiet, reply: option('Bc4') }))).toBe('plan');
     expect(lessonFor(moment({ reply: option('Qxf7#', 0, { mateIn: 1 }) }))).toBe('replies');
+  });
+
+  it('calls it a planning problem only when nothing is won or lost on either side', () => {
+    const fen = '4k3/p7/8/8/8/8/P7/3RK3 w - - 0 1';
+    const before = { fen, turn: 'white' as const, inCheck: false, clock: {} };
+    const after = play(fen, 'e1', 'e2')!;
+    const better = option('Rd3', 0, { line: ['d1d3', 'e8e7'] });
+    expect(lessonFor(moment({ before, after, better, reply: option('Ke7', 0, { line: ['e8e7'] }) }))).toBe('plan');
+  });
+
+  it('notices a loss that only shows later in the line', () => {
+    // Black's king walks up and takes the pawn after White looks away.
+    const fen = '8/8/8/1k6/8/P7/8/3RK3 w - - 0 1';
+    const before = { fen, turn: 'white' as const, inCheck: false, clock: {} };
+    const after = play(fen, 'e1', 'e2')!;
+    const better = option('Rd3', 0, { line: ['d1d3', 'b5c4'] });
+    const reply = option('Ka4', 0, { line: ['b5a4', 'e2f2', 'a4a3', 'f2g2', 'a3b3'] });
+    expect(lessonFor(moment({ before, after, better, reply }))).toBe('replies');
   });
 
   it('focuses on what cost the most in total', () => {

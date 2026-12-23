@@ -141,11 +141,20 @@ group('finding key moments', () => {
 
   it('always includes the costliest mistake from a loss, but not small ones from a win', () => {
     const make = (gameId: string, lost: boolean, chanceAfter: number) =>
-      ({ gameId, lost, chanceBefore: 50, chanceAfter }) as Moment;
+      ({ gameId, lost, chanceBefore: 50, chanceAfter, better: { gain: 3, won: 'n' } }) as Moment;
     const wins = [5, 10, 15, 20, 35].map((after) => make('won', false, after));
     const losses = [make('lost', true, 38), make('lost', true, 33)];
     expect(pickMoments([...wins, ...losses]).map((m) => m.chanceAfter)).toEqual([5, 10, 15, 33]);
     expect(pickMoments([make('won', false, 38)])).toEqual([]);
+  });
+
+  it('puts mistakes you can see on the board before subtle ones', () => {
+    const before = { fen: START, turn: 'white', inCheck: false, clock: {} };
+    const after = { move: { from: 'e2', to: 'e4', san: 'e4' } };
+    const make = (chanceAfter: number, gain: number) =>
+      ({ gameId: 'g', lost: false, chanceBefore: 90, chanceAfter, before, after, better: { gain, won: 'n' } }) as Moment;
+    const picked = pickMoments([make(10, 0), make(20, 0), make(40, 3), make(50, 3), make(60, 3)]);
+    expect(picked.map((m) => m.chanceAfter)).toEqual([10, 40, 50, 60]);
   });
 
   it('looks twice only at suspicious moves, and never at checkmate', async () => {

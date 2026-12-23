@@ -102,7 +102,8 @@ export function App() {
   const current = session && lessonIds.every((id) => session.gameIds.includes(id)) ? session : null;
   const coach = useMoments(lessonGames, username);
   const hash = useHash();
-  const momentIndex = Number(/^#moment\/(\d+)$/.exec(hash)?.[1]) - 1;
+  const [, momentNumber, learning] = /^#moment\/(\d+)(?:\/(learn|pieces))?$/.exec(hash) ?? [];
+  const momentIndex = Number(momentNumber) - 1;
 
   function updateSession(change: (session: Session) => Session) {
     const next = change(current ?? { gameIds: lessonIds, lastGameAt: lessonGames[0].createdAt, answers: {} });
@@ -142,6 +143,7 @@ export function App() {
         moments={coach.moments}
         index={momentIndex}
         games={lessonGames}
+        learning={learning as 'learn' | 'pieces' | undefined}
         answers={current?.answers ?? {}}
         onAnswer={(answer) => saveAnswer(momentKey(moment), answer)}
       />

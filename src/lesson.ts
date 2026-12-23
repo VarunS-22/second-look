@@ -1,23 +1,13 @@
 /** The teaching rules: what to ask about a moment, how to judge answers, and what to focus on next. */
 import { Chess } from 'chess.js';
-import type { Move } from 'chess.js';
 import type { Engine } from './engine';
+import { explain } from './explain';
+import type { Why } from './explain';
 import type { Position } from './game';
-import type { Color, LichessGame } from './lichess';
+import type { LichessGame } from './lichess';
 import { CAREFUL, describe, finished, outcome, winningChance } from './moments';
 import type { Moment, Option } from './moments';
-
-function toPosition(move: Move): Position {
-  const chess = new Chess(move.after);
-  const by: Color = move.color === 'w' ? 'white' : 'black';
-  return {
-    fen: move.after,
-    turn: by === 'white' ? 'black' : 'white',
-    inCheck: chess.inCheck(),
-    move: { san: move.san, from: move.from, to: move.to, by },
-    clock: {},
-  };
-}
+import { toPosition } from './positions';
 
 /** Plays a move tapped on the board. Pawns reaching the end become queens. */
 export function play(fen: string, from: string, to: string): Position | null {
@@ -26,14 +16,6 @@ export function play(fen: string, from: string, to: string): Position | null {
   } catch {
     return null; // not a legal move
   }
-}
-
-/** The positions along an engine line, so it can be played out on the board. */
-export function playLine(fen: string, line: string[]): Position[] {
-  const chess = new Chess(fen);
-  return line.map((uci) =>
-    toPosition(chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] })),
-  );
 }
 
 export function legalMoves(fen: string): Map<string, string[]> {
@@ -78,12 +60,31 @@ export const LESSONS = {
 
 export type Lesson = keyof typeof LESSONS;
 
-export function lessonFor({ better, reply }: Moment): Lesson {
+const explained = new WeakMap<Moment, Why>();
+
+/** Why the better move was better. Worked out once per moment, since it takes a while on a phone. */
+export function explainMoment(moment: Moment): Why {
+  let why = explained.get(moment);
+  if (!why) {
+    const { before, after, side, better, reply } = moment;
+    why = explain(before.fen, side, better.line, after.move!, reply?.line ?? []);
+    explained.set(moment, why);
+  }
+  return why;
+}
+
+export function lessonFor(moment: Moment): Lesson {
+  const { better, reply } = moment;
   const strength = (option?: Option) =>
     !option || !isForcing(option.san) || !outcome(option) ? 0 : option.mateIn ? 100 : option.gain;
   const missed = strength(better);
   const allowed = strength(reply);
-  if (!missed && !allowed) return 'plan';
+  if (!missed && !allowed) {
+    // The loss may only show after a few exchanges, so look at how both lines end.
+    const why = explainMoment(moment);
+    if (why.chosenStory.net < 0 || why.problems.length) return 'replies';
+    return why.betterStory.net > 0 ? 'chances' : 'plan';
+  }
   return missed >= allowed ? 'chances' : 'replies';
 }
 

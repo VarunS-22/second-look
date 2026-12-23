@@ -1,6 +1,7 @@
 /** Finds the moves that mattered most and works out what can be said about them for certain. */
 import { Chess } from 'chess.js';
 import type { Engine, Evaluation, Limit } from './engine';
+import { problemsWith } from './explain';
 import { replay, resultFor, sideOf } from './game';
 import type { Position } from './game';
 import type { Color, LichessGame } from './lichess';
@@ -198,13 +199,23 @@ export function findMoments(game: LichessGame, username: string, evaluations: Ev
   });
 }
 
+/** Whether you could see what went wrong on the board, rather than having to trust the computer. */
+function isConcrete({ before, after, better, reply }: Moment): boolean {
+  if (outcome(better) || (reply && outcome(reply))) return true;
+  const { from, to } = after.move!;
+  return problemsWith(before.fen, new Chess(before.fen).move({ from, to, promotion: 'q' })).length > 0;
+}
+
 /**
  * The few moments worth your time, biggest first: your big mistakes, plus the
  * costliest mistake from each game you lost, so a loss always teaches something.
+ * Mistakes with a visible reason come before subtle ones, which teach very little.
  */
 export function pickMoments(moments: Moment[]): Moment[] {
   const cost = (m: Moment) => m.chanceBefore - m.chanceAfter;
-  const sorted = [...moments].sort((a, b) => cost(b) - cost(a));
+  const byCost = [...moments].sort((a, b) => cost(b) - cost(a));
+  const concrete = new Set(byCost.filter(isConcrete));
+  const sorted = [...byCost.filter((m) => concrete.has(m)), ...byCost.filter((m) => !concrete.has(m))];
   const fromLosses = sorted.filter((m) => m.lost && sorted.find((other) => other.gameId === m.gameId) === m);
   const big = sorted.filter((m) => cost(m) >= BIG_MISTAKE && !fromLosses.includes(m));
   return [...fromLosses, ...big].slice(0, MAX_MOMENTS).sort((a, b) => cost(b) - cost(a));
