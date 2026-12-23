@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FormEvent } from 'react';
 import { GameView } from './GameView';
-import { KeyMomentsPanel, MomentView } from './KeyMoments';
+import { FinishView } from './FinishView';
+import { KeyMomentsPanel } from './KeyMoments';
+import { MomentView } from './MomentView';
 import { mergeGames, other, playerName, resultFor, sideOf } from './game';
+import { gamesSince, momentKey, sessionGames } from './lesson';
+import type { Answer, Lesson, Session } from './lesson';
 import { LichessError, fetchGames } from './lichess';
 import type { LichessGame } from './lichess';
 import * as storage from './storage';
 import { useMoments } from './useMoments';
 
 const PAGE = 20;
-/** How many of your newest games the coach looks at in one session. */
-const SESSION_GAMES = 2;
 const RESULT_LETTER = { win: 'W', loss: 'L', draw: 'D' };
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
@@ -33,6 +35,7 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [hasOlder, setHasOlder] = useState(true);
+  const [session, setSession] = useState<Session | null>(storage.loadSession);
   const request = useRef<AbortController>(null);
 
   async function importGames(name: string, known: LichessGame[], older = false) {
@@ -78,6 +81,7 @@ export function App() {
     request.current?.abort();
     storage.clear();
     coach.forget();
+    setSession(null);
     window.location.hash = '';
     setUsername('');
     setGames([]);
@@ -92,9 +96,22 @@ export function App() {
     if (name) void importGames(name, []);
   }
 
-  const sessionGames = useMemo(() => games.slice(0, SESSION_GAMES), [games]);
-  const coach = useMoments(sessionGames, username);
-  const momentIndex = Number(/^#moment\/(\d+)$/.exec(useHash())?.[1]) - 1;
+  const lessonGames = useMemo(() => sessionGames(games, session), [games, session?.gameIds.join()]);
+  const lessonIds = lessonGames.map((game) => game.id);
+  // Once you've played enough new games, the finished session no longer applies.
+  const current = session && lessonIds.every((id) => session.gameIds.includes(id)) ? session : null;
+  const coach = useMoments(lessonGames, username);
+  const hash = useHash();
+  const momentIndex = Number(/^#moment\/(\d+)$/.exec(hash)?.[1]) - 1;
+
+  function updateSession(change: (session: Session) => Session) {
+    const next = change(current ?? { gameIds: lessonIds, lastGameAt: lessonGames[0].createdAt, answers: {} });
+    setSession(next);
+    storage.saveSession(next);
+  }
+  const saveAnswer = (key: string, answer: Answer) =>
+    updateSession((s) => ({ ...s, answers: { ...s.answers, [key]: answer } }));
+  const saveFocus = (focus: Lesson) => updateSession((s) => ({ ...s, focus }));
 
   const selected = games.find((game) => game.id === selectedId);
 
@@ -117,8 +134,21 @@ export function App() {
     );
   }
 
-  if (coach.moments[momentIndex]) {
-    return <MomentView key={momentIndex} moments={coach.moments} index={momentIndex} games={sessionGames} />;
+  const moment = coach.moments[momentIndex];
+  if (moment) {
+    return (
+      <MomentView
+        key={momentKey(moment)}
+        moments={coach.moments}
+        index={momentIndex}
+        games={lessonGames}
+        answers={current?.answers ?? {}}
+        onAnswer={(answer) => saveAnswer(momentKey(moment), answer)}
+      />
+    );
+  }
+  if (hash === '#finish' && coach.moments.length) {
+    return <FinishView moments={coach.moments} answers={current?.answers ?? {}} onFocus={saveFocus} />;
   }
 
   return (
@@ -132,7 +162,12 @@ export function App() {
         <button onClick={changePlayer}>Change player</button>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
-      <KeyMomentsPanel state={coach} games={sessionGames} />
+      <KeyMomentsPanel
+        state={coach}
+        games={lessonGames}
+        session={current}
+        newGames={current ? gamesSince(games, current).length : 0}
+      />
       <main className="layout">
         <nav aria-label="Your games">
           <h2>Your games</h2>
