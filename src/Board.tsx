@@ -6,7 +6,21 @@ import type { Position } from './game';
 import type { Color } from './lichess';
 
 /** Wraps Chessground, the board Lichess itself uses, as a React component. */
-export function Board({ position, orientation }: { position: Position; orientation: Color }) {
+export interface Arrow {
+  from: string;
+  to: string;
+  colour: 'red' | 'green';
+}
+
+const NO_ARROWS: Arrow[] = [];
+
+interface Props {
+  position: Position;
+  orientation: Color;
+  arrows?: Arrow[];
+}
+
+export function Board({ position, orientation, arrows = NO_ARROWS }: Props) {
   const element = useRef<HTMLDivElement>(null);
   const board = useRef<Api>(null);
 
@@ -23,7 +37,10 @@ export function Board({ position, orientation }: { position: Position; orientati
       check: position.inCheck,
       lastMove: position.move ? [position.move.from as Key, position.move.to as Key] : undefined,
     });
-  }, [position, orientation]);
+    board.current?.setAutoShapes(
+      arrows.map(({ from, to, colour }) => ({ orig: from as Key, dest: to as Key, brush: colour })),
+    );
+  }, [position, orientation, arrows]);
 
   return <div ref={element} className="board" />;
 }

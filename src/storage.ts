@@ -1,7 +1,9 @@
 /** Saves progress in this browser only. Nothing is sent anywhere. */
+import type { Evaluation } from './engine';
 import type { LichessGame } from './lichess';
 
 const KEY = 'second-look:v1';
+const EVALUATIONS_KEY = 'second-look:evaluations:v1';
 
 export interface Saved {
   username: string;
@@ -28,7 +30,26 @@ export function save(data: Saved): void {
 export function clear(): void {
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(EVALUATIONS_KEY);
   } catch {
     // Nothing was saved, so there is nothing to clear.
+  }
+}
+
+/** Stockfish's results, by game, so no game is ever checked twice. */
+export function loadEvaluations(): Record<string, Evaluation[]> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(EVALUATIONS_KEY) ?? '{}');
+    return saved && typeof saved === 'object' ? (saved as Record<string, Evaluation[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveEvaluation(gameId: string, evaluations: Evaluation[]): void {
+  try {
+    localStorage.setItem(EVALUATIONS_KEY, JSON.stringify({ ...loadEvaluations(), [gameId]: evaluations }));
+  } catch {
+    // Not saved, so this game will be checked again next time.
   }
 }

@@ -1,14 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FormEvent } from 'react';
 import { GameView } from './GameView';
+import { KeyMomentsPanel, MomentView } from './KeyMoments';
 import { mergeGames, other, playerName, resultFor, sideOf } from './game';
 import { LichessError, fetchGames } from './lichess';
 import type { LichessGame } from './lichess';
 import * as storage from './storage';
+import { useMoments } from './useMoments';
 
 const PAGE = 20;
+/** How many of your newest games the coach looks at in one session. */
+const SESSION_GAMES = 2;
 const RESULT_LETTER = { win: 'W', loss: 'L', draw: 'D' };
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+
+/** The screen lives in the address (#moment/2), so the phone's back button works. */
+function useHash(): string {
+  return useSyncExternalStore(
+    (onChange) => {
+      window.addEventListener('hashchange', onChange);
+      return () => window.removeEventListener('hashchange', onChange);
+    },
+    () => window.location.hash,
+  );
+}
 
 export function App() {
   const [saved] = useState(storage.load);
@@ -62,6 +77,8 @@ export function App() {
   function changePlayer() {
     request.current?.abort();
     storage.clear();
+    coach.forget();
+    window.location.hash = '';
     setUsername('');
     setGames([]);
     setSelectedId(undefined);
@@ -74,6 +91,10 @@ export function App() {
     const name = String(new FormData(event.currentTarget).get('username')).trim();
     if (name) void importGames(name, []);
   }
+
+  const sessionGames = useMemo(() => games.slice(0, SESSION_GAMES), [games]);
+  const coach = useMoments(sessionGames, username);
+  const momentIndex = Number(/^#moment\/(\d+)$/.exec(useHash())?.[1]) - 1;
 
   const selected = games.find((game) => game.id === selectedId);
 
@@ -96,6 +117,10 @@ export function App() {
     );
   }
 
+  if (coach.moments[momentIndex]) {
+    return <MomentView key={momentIndex} moments={coach.moments} index={momentIndex} games={sessionGames} />;
+  }
+
   return (
     <div className="app">
       <header>
@@ -107,6 +132,7 @@ export function App() {
         <button onClick={changePlayer}>Change player</button>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
+      <KeyMomentsPanel state={coach} games={sessionGames} />
       <main className="layout">
         <nav aria-label="Your games">
           <h2>Your games</h2>
