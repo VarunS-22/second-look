@@ -1,10 +1,12 @@
 /** Saves progress in this browser only. Nothing is sent anywhere. */
 import type { Evaluation } from './engine';
+import type { Session } from './lesson';
 import type { LichessGame } from './lichess';
 
 const KEY = 'second-look:v1';
 const EVALUATIONS_KEY = 'second-look:evaluations:v2';
 const UNFINISHED_KEY = 'second-look:unfinished:v1';
+const SESSION_KEY = 'second-look:session:v1';
 
 export interface Saved {
   username: string;
@@ -33,6 +35,7 @@ export function clear(): void {
     localStorage.removeItem(KEY);
     localStorage.removeItem(EVALUATIONS_KEY);
     localStorage.removeItem(UNFINISHED_KEY);
+    localStorage.removeItem(SESSION_KEY);
   } catch {
     // Nothing was saved, so there is nothing to clear.
   }
@@ -73,5 +76,23 @@ export function saveUnfinished(gameId: string, evaluations: Evaluation[]): void 
     localStorage.setItem(UNFINISHED_KEY, JSON.stringify({ gameId, evaluations }));
   } catch {
     // Not saved, so a reload will start this game again.
+  }
+}
+
+/** Your current lesson: what you've answered and what to focus on. */
+export function loadSession(): Session | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as Session | null;
+    return saved && Array.isArray(saved.gameIds) && saved.answers ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSession(session: Session): void {
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // Not saved, so the lesson will start again after a reload.
   }
 }

@@ -10,7 +10,7 @@ import type { Color, LichessGame } from './lichess';
  * The time caps keep two games under about a minute even on a slow phone.
  */
 const QUICK: Limit = { nodes: 8_000, ms: 300 };
-const CAREFUL: Limit = { nodes: 30_000, ms: 1_000 };
+export const CAREFUL: Limit = { nodes: 30_000, ms: 1_000 };
 /** Quick looks are rough, so moves slightly below the mistake line get a second look too. */
 const SUSPICIOUS = 8;
 const MAX_SECOND_LOOKS = 5;
@@ -39,7 +39,7 @@ export function winningChance(evaluation: Evaluation, side: Color): number {
 }
 
 /** Finished positions need no engine. */
-function finished(position: Position): Evaluation | null {
+export function finished(position: Position): Evaluation | null {
   const chess = new Chess(position.fen);
   if (chess.isCheckmate()) return { mate: position.turn === 'white' ? -1 : 1, line: [], careful: true };
   if (chess.isStalemate() || chess.isInsufficientMaterial()) return { cp: 0, line: [], careful: true };
@@ -103,6 +103,8 @@ export interface Option {
   /** Pieces won and given up along the way: "n" for a knight, "np" for a knight and a pawn. */
   won: string;
   lost: string;
+  /** The best play that follows, starting with this move, as squares. */
+  line: string[];
   /** Moves to checkmate, if this forces it. */
   mateIn?: number;
 }
@@ -119,7 +121,7 @@ export function describe(fen: string, evaluation: Evaluation): Option | undefine
     chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }),
   );
   const [first] = moves;
-  const option: Option = { san: first.san, from: first.from, to: first.to, gain: 0, won: '', lost: '' };
+  const option: Option = { san: first.san, from: first.from, to: first.to, gain: 0, won: '', lost: '', line: evaluation.line };
   const mate = evaluation.mate;
   if (mate !== undefined && mate !== 0 && mate > 0 === (mover === 'w')) option.mateIn = Math.abs(mate);
 
