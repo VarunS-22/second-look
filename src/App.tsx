@@ -1,0 +1,145 @@
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { GameView } from './GameView';
+import { mergeGames, other, playerName, resultFor, sideOf } from './game';
+import { LichessError, fetchGames } from './lichess';
+import type { LichessGame } from './lichess';
+import * as storage from './storage';
+
+const PAGE = 20;
+const RESULT_LETTER = { win: 'W', loss: 'L', draw: 'D' };
+const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+
+export function App() {
+  const [saved] = useState(storage.load);
+  const [username, setUsername] = useState(saved?.username ?? '');
+  const [games, setGames] = useState<LichessGame[]>(saved?.games ?? []);
+  const [selectedId, setSelectedId] = useState(saved?.games[0]?.id);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [hasOlder, setHasOlder] = useState(true);
+  const request = useRef<AbortController>(null);
+
+  async function importGames(name: string, known: LichessGame[], older = false) {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setLoading(true);
+    setError('');
+    try {
+      const until = older ? known.at(-1)!.createdAt - 1 : undefined;
+      const fetched = await fetchGames(name, { max: PAGE, until, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      const playable = fetched.filter((game) => game.moves);
+      // A full page of only new games may leave a gap before the saved ones, so start fresh.
+      const gap = !older && fetched.length === PAGE && !playable.some((g) => known.some((k) => k.id === g.id));
+      const merged = mergeGames(gap ? [] : known, playable);
+      if (older || gap || known.length === 0) setHasOlder(fetched.length === PAGE);
+      if (merged.length === 0) {
+        setError(`${name} has no standard games on Lichess yet.`);
+        return;
+      }
+      // Use the player's own capitalisation, however it was typed.
+      const properName = playerName(merged[0].players[sideOf(merged[0], name)]);
+      setUsername(properName);
+      setGames(merged);
+      setSelectedId((id) => (merged.some((game) => game.id === id) ? id : merged[0].id));
+      storage.save({ username: properName, games: merged });
+    } catch (problem) {
+      if (controller.signal.aborted) return;
+      setError(problem instanceof LichessError ? problem.message : 'Something went wrong reading those games.');
+    } finally {
+      if (request.current === controller) setLoading(false);
+    }
+  }
+
+  // Returning players see saved games at once while new ones load.
+  useEffect(() => {
+    if (saved) void importGames(saved.username, saved.games);
+    return () => request.current?.abort();
+  }, []);
+
+  function changePlayer() {
+    request.current?.abort();
+    storage.clear();
+    setUsername('');
+    setGames([]);
+    setSelectedId(undefined);
+    setLoading(false);
+    setError('');
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = String(new FormData(event.currentTarget).get('username')).trim();
+    if (name) void importGames(name, []);
+  }
+
+  const selected = games.find((game) => game.id === selectedId);
+
+  if (!selected) {
+    return (
+      <main className="welcome">
+        <p className="brand">Second Look</p>
+        <h1>Your own games are the best chess lessons.</h1>
+        <p className="lead">Enter your Lichess username to bring in your latest games. No password needed.</p>
+        <form onSubmit={onSubmit}>
+          <label htmlFor="username">Lichess username</label>
+          <div className="field">
+            <input id="username" name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} required />
+            <button className="primary" disabled={loading}>{loading ? 'Importing…' : 'Import games'}</button>
+          </div>
+        </form>
+        {error && <p className="error" role="alert">{error}</p>}
+        <p className="muted small">Your games are saved in this browser only.</p>
+      </main>
+    );
+  }
+
+  return (
+    <div className="app">
+      <header>
+        <span className="brand">Second Look</span>
+        <span className="muted">{username}</span>
+        <button onClick={() => importGames(username, games)} disabled={loading}>
+          {loading ? 'Checking…' : 'Check for new games'}
+        </button>
+        <button onClick={changePlayer}>Change player</button>
+      </header>
+      {error && <p className="error" role="alert">{error}</p>}
+      <main className="layout">
+        <nav aria-label="Your games">
+          <h2>Your games</h2>
+          <ul>
+            {games.map((game) => {
+              const side = sideOf(game, username);
+              const result = resultFor(game, side);
+              return (
+                <li key={game.id}>
+                  <button
+                    className="game-row"
+                    aria-current={game.id === selectedId || undefined}
+                    onClick={() => setSelectedId(game.id)}
+                  >
+                    <span className={`result ${result}`} title={result}>{RESULT_LETTER[result]}</span>
+                    <span className="game-text">
+                      <span>{playerName(game.players[other(side)])}</span>
+                      <small>{game.opening?.name ?? 'Unknown opening'}</small>
+                    </span>
+                    <small>{dateFormat.format(game.createdAt)}</small>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {hasOlder && (
+            <button className="older" onClick={() => importGames(username, games, true)} disabled={loading}>
+              Load older games
+            </button>
+          )}
+        </nav>
+        <GameView key={selected.id} game={selected} username={username} />
+      </main>
+    </div>
+  );
+}
