@@ -9,7 +9,7 @@ Lichess  ──games──▶  lichess.ts  ──▶  game.ts  ──positions�
                                         │
                                         └──▶ engine.ts ◀──▶ Stockfish
                                                  │
-                                                 └──▶ moments.ts ──▶ KeyMoments.tsx
+                                                 └──▶ moments.ts ──▶ lesson.ts ──▶ MomentView.tsx
 ```
 
 ## 1. Getting games from Lichess
@@ -103,7 +103,7 @@ Read it from the top of the board down. Lower case is Black, capitals are White,
 
 Code: [`src/Board.tsx`](../src/Board.tsx)
 
-The board is Chessground, the one Lichess uses. It draws and animates but doesn't know the rules. We hand it a FEN and the squares to highlight.
+The board is Chessground, the one Lichess uses. It draws, animates and notices taps, but doesn't know the rules. We hand it a FEN, the arrows to draw and, when it's your turn to answer, the list of legal moves from chess.js.
 
 ## 4. Remembering your games
 
@@ -159,3 +159,29 @@ Code: [`src/moments.ts`](../src/moments.ts)
 **Only saying what we know.** "Wins a knight" comes from playing out Stockfish's line and counting the captures until they stop. That way a fair trade isn't called a win. If the line ends mid-exchange, the app doesn't claim anything was won.
 
 **Surviving interruptions.** Phones pause background work, screens lock and people reload pages. Quick results are saved after every position, so the app carries on from there. If Stockfish stops answering, the app starts a fresh copy and continues. Finished games are saved too, so none is checked twice.
+
+## 7. Turning a moment into a lesson
+
+Code: [`src/lesson.ts`](../src/lesson.ts) for the rules, [`src/MomentView.tsx`](../src/MomentView.tsx) for the screens
+
+Each moment asks up to three questions before it tells you anything:
+
+| Step | Question | How the answer is checked |
+|---|---|---|
+| 1. Scan | What checks and captures did you have? | chess.js lists every legal move. Captures are marked with `x`, checks with `+` or `#`. |
+| 2. Choose | What would you play now? | The best move and your original move are already known. For anything else, we ask Stockfish. |
+| 3. Reply | What was their best check or capture? | It's the first move of Stockfish's line after your move. Skipped if that move is quiet, or if you've just been shown it. |
+
+**A good answer doesn't have to be the best one.** Any move within 7 points of winning chance counts. Being told you're wrong for a perfectly good move teaches the wrong lesson.
+
+**Choosing your focus.** Each moment is matched to one habit:
+
+| What happened | Habit |
+|---|---|
+| Your move let them win something with a check or capture | Look at *their* checks and captures |
+| You missed a check or capture that won something | Look at *your* checks and captures |
+| Neither | Improve your least active piece |
+
+We add up the winning chances lost under each habit, and the most expensive one becomes your focus.
+
+**Keeping your place.** Every answer is saved as you give it. The current screen is also in the web address (`#moment/2`), which is why the phone's back button works.
