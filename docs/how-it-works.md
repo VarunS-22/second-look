@@ -9,7 +9,7 @@ Lichess  ──games──▶  lichess.ts  ──▶  game.ts  ──positions�
                                         │
                                         └──▶ engine.ts ◀──▶ Stockfish
                                                  │
-                                                 └──▶ moments.ts ──▶ lesson.ts ──▶ MomentView.tsx
+                                                 └──▶ moments.ts ──▶ explain.ts ──▶ lesson.ts ──▶ MomentView.tsx
 ```
 
 ## 1. Getting games from Lichess
@@ -105,6 +105,8 @@ Code: [`src/Board.tsx`](../src/Board.tsx)
 
 The board is Chessground, the one Lichess uses. It draws, animates and notices taps, but doesn't know the rules. We hand it a FEN, the arrows to draw and, when it's your turn to answer, the list of legal moves from chess.js.
 
+**One board for the whole lesson.** Chessground slides pieces from the old position to the new one. An early version made a new board on every screen, so it kept starting again from the wrong position and pieces shuffled about. Now a lesson keeps one board, and each screen only tells it what to show ([`src/stage.ts`](../src/stage.ts)).
+
 ## 4. Remembering your games
 
 Code: [`src/storage.ts`](../src/storage.ts)
@@ -178,10 +180,26 @@ Each moment asks up to three questions before it tells you anything:
 
 | What happened | Habit |
 |---|---|
-| Your move let them win something with a check or capture | Look at *their* checks and captures |
-| You missed a check or capture that won something | Look at *your* checks and captures |
+| Your move let them win something, or left a piece in danger | Look at *their* checks and captures |
+| You missed a chance to win something worth at least as much | Look at *your* checks and captures |
 | Neither | Improve your least active piece |
 
 We add up the winning chances lost under each habit, and the most expensive one becomes your focus.
 
 **Keeping your place.** Every answer is saved as you give it. The current screen is also in the web address (`#moment/2`), which is why the phone's back button works.
+
+## 8. Explaining why
+
+Code: [`src/explain.ts`](../src/explain.ts) for the reasons, [`src/useStory.tsx`](../src/useStory.tsx) for playing them out
+
+Stockfish gives a score and a line of moves. It never says why. The app works that out with facts it can check on the board, so it doesn't have to guess.
+
+**What can be taken?** For every piece, we ask chess.js who attacks it and whether anyone can legally take back. A piece is in danger if nothing protects it, or if something cheaper can take it. Comparing the answer before and after a move gives most of the reasons: "protects your knight on f4", "attacks two things at once", "leaves your pawn with nothing protecting it".
+
+**Telling the story.** "Loses a pawn" is no help if you can't see how. So Stockfish's line is played out one move at a time with a sentence for each. It stops when the captures have settled and the result is clear. If they haven't settled, the app doesn't claim a result.
+
+**"Why not take back?"** Sometimes the best line skips an obvious recapture. The app then plays that recapture, asks Stockfish for the best answer, and tells that story too.
+
+**The piece doing the least.** We count the squares each knight, bishop and rook could move to, the way you would by eye. The lowest count is the piece to improve. A better square has to give it more squares, be safe from capture, and be a move Stockfish agrees with. This is a rule of thumb: a piece with few squares can still be doing an important job, such as guarding your king.
+
+**When there's no simple reason.** Some mistakes only matter many moves later. The app says so instead of inventing a reason, and prefers mistakes it can explain when choosing your key moments.
