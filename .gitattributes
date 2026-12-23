@@ -1,0 +1,2 @@
+*.wasm binary
+public/engine/*.js -text linguist-vendored
