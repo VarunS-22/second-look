@@ -5,7 +5,11 @@ This guide grows with the app. Each section covers one connection: what we send,
 ```
 Lichess  ──games──▶  lichess.ts  ──▶  game.ts  ──positions──▶  Board.tsx
                                         │
-                                        └──▶ storage.ts (your browser)
+                                        ├──▶ storage.ts (your browser)
+                                        │
+                                        └──▶ engine.ts ◀──▶ Stockfish
+                                                 │
+                                                 └──▶ moments.ts ──▶ KeyMoments.tsx
 ```
 
 ## 1. Getting games from Lichess
@@ -91,7 +95,7 @@ After every move we save the board as a **FEN**, one line of text describing the
 rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1
 ```
 
-Read it from the top of the board down. Lower case is Black, capitals are White, and `8` means eight empty squares. `w` means White moves next. FEN is also what we'll send to Stockfish.
+Read it from the top of the board down. Lower case is Black, capitals are White, and `8` means eight empty squares. `w` means White moves next. FEN is also what we send to Stockfish.
 
 **Time per move** isn't sent directly. We subtract a player's clock from what it was after their previous move, then add any seconds the game gives back.
 
@@ -106,3 +110,52 @@ The board is Chessground, the one Lichess uses. It draws and animates but doesn'
 Code: [`src/storage.ts`](../src/storage.ts)
 
 Games are kept in `localStorage`, a small store each browser keeps for each website. They stay on your device. "Change player" clears them.
+
+## 5. Asking Stockfish
+
+Code: [`src/engine.ts`](../src/engine.ts)
+
+Stockfish isn't a web service. It's a program, and a version of it has been converted to **WebAssembly**, which browsers can run. The two files are in [`public/engine`](../public/engine). It runs in a **Web Worker**, a background thread, so the screen doesn't freeze while it thinks.
+
+### The conversation
+
+We talk to it in **UCI**, a language of plain text messages that most chess programs understand. `→` is us, `←` is Stockfish:
+
+```
+→ uci                              Hello, do you speak UCI?
+← uciok                            Yes.
+→ isready
+← readyok
+→ position fen r3k2r/... b - - 0 19    Here is a position.
+→ go nodes 20000 movetime 1000     Look at 20,000 positions, or stop after 1 second.
+← info depth 9 score cp 50 nodes 5997 pv b1c3 b8c6
+← info depth 10 score cp 32 nodes 25009 pv g1f3 b8c6
+← bestmove g1f3                    Done.
+```
+
+| Part | Meaning |
+|---|---|
+| `depth 10` | It looked about 10 moves ahead, counting each side's moves separately |
+| `score cp 32` | The side to move is ahead by 0.32 of a pawn |
+| `score mate 3` | The side to move can force checkmate in 3 |
+| `pv g1f3 b8c6` | The best moves it found for both sides, as from-and-to squares |
+
+One trap: the score is from the view of whoever is **to move**, so it flips sign every turn. `parseInfo` converts everything to White's view.
+
+### Which Stockfish?
+
+We use the "lite, single-threaded" build. It's 2 MB instead of about 99 MB, and it works on simple hosting such as GitHub Pages. The faster multi-threaded builds need special server headers that GitHub Pages can't send.
+
+## 6. Finding the moments that mattered
+
+Code: [`src/moments.ts`](../src/moments.ts)
+
+**From score to winning chance.** Losing a knight when the game is even is a disaster. Losing one when you're already two queens ahead hardly matters. Raw scores can't tell those apart, so we use Lichess's formula to turn each score into a winning chance from 0 to 100.
+
+**Two passes.** Every position gets a quick look (20,000 nodes). Only moves that seem to have cost you 10 points or more get a careful one (200,000 nodes). This keeps it bearable on a phone.
+
+**What counts.** We show up to four moments: moves that cost 20 points or more, plus the costliest mistake from each game you lost. That second rule came from testing on a real loss where the worst move cost 19 points, so the app had nothing to say about it.
+
+**Only saying what we know.** "Wins a knight" comes from playing out Stockfish's line and counting the captures until they stop. That way a fair trade isn't called a win. If the line ends mid-exchange, the app doesn't claim anything was won.
+
+**Saving results.** They go into `localStorage` after each game, so no game is checked twice.
