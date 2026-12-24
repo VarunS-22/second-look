@@ -106,7 +106,7 @@ describe('telling the story of a line', () => {
   it('notices when a capture could be answered but is not', () => {
     // Black's pawn could take back on d5, but the line plays a king move instead.
     const story = tellStory('4k3/8/2p5/3n4/4P3/8/8/4K3 w - - 0 1', ['e4d5', 'e8d7', 'e1d2'], 'white');
-    expect(story.steps[0].untaken).toMatchObject({ by: 'them', capture: 'e4d5', retake: 'c6d5' });
+    expect(story.steps[0].untaken).toMatchObject({ by: 'them', retake: 'c6d5' });
     const taken = tellStory('4k3/8/2p5/3n4/4P3/8/8/4K3 w - - 0 1', ['e4d5', 'c6d5', 'e1d2'], 'white');
     expect(taken.steps[0].untaken).toBeUndefined();
   });

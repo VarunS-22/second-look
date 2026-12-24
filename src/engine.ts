@@ -41,6 +41,8 @@ export class Engine {
   private onLine: (line: string) => void = () => {};
   private fail: (error: Error) => void = () => {};
   private broken?: EngineError;
+  private queue: Promise<unknown> = Promise.resolve();
+  private optionsShown = 1;
 
   private constructor(private port: EnginePort) {
     port.onmessage = (event) => this.onLine(String(event.data));
@@ -64,7 +66,7 @@ export class Engine {
     }
   }
 
-  /** Sends messages, then waits for the reply that finishes them. One question at a time. */
+  /** Sends messages, then waits for the reply that finishes them. */
   private ask(messages: string[], isLast: (line: string) => boolean, timeout: number): Promise<void> {
     return new Promise((resolve, reject) => {
       if (this.broken) return reject(this.broken);
@@ -83,22 +85,41 @@ export class Engine {
   }
 
   async evaluate(fen: string, limit: Limit): Promise<Evaluation> {
+    return (await this.evaluateOptions(fen, limit, 1))[0];
+  }
+
+  /** The best few moves in a position, strongest first. UCI calls this MultiPV. */
+  evaluateOptions(fen: string, limit: Limit, count: number): Promise<Evaluation[]> {
+    // Stockfish handles one question at a time, so later ones wait their turn.
+    const answer = this.queue.then(() => this.search(fen, limit, count));
+    this.queue = answer.catch(() => {});
+    return answer;
+  }
+
+  private async search(fen: string, limit: Limit, count: number): Promise<Evaluation[]> {
     const whiteToMove = fen.split(' ')[1] === 'w';
-    let latest: Evaluation | null = null;
+    const byRank = new Map<number, Evaluation>();
+    const messages = [`position fen ${fen}`, `go nodes ${limit.nodes} movetime ${limit.ms}`];
+    if (count !== this.optionsShown) messages.unshift(`setoption name MultiPV value ${count}`);
+    this.optionsShown = count;
     await this.ask(
-      [`position fen ${fen}`, `go nodes ${limit.nodes} movetime ${limit.ms}`],
+      messages,
       (line) => {
-        latest = parseInfo(line, whiteToMove) ?? latest;
+        const evaluation = parseInfo(line, whiteToMove);
+        if (evaluation) byRank.set(Number(/ multipv (\d+)/.exec(line)?.[1] ?? 1), evaluation);
         return line.startsWith('bestmove');
       },
       limit.ms + 10_000,
     );
-    if (!latest) throw new EngineError('Stockfish gave no answer for a position.');
-    return latest;
+    if (!byRank.size) throw new EngineError('Stockfish gave no answer for a position.');
+    const ranked = [...byRank].sort(([a], [b]) => a - b).map(([, evaluation]) => evaluation);
+    // If time runs out while the order is changing, one move can appear at two ranks.
+    return ranked.filter(({ line }, i) => ranked.findIndex((other) => other.line[0] === line[0]) === i);
   }
 
   stop(): void {
-    this.fail(new EngineError('Stopped.'));
+    this.broken ??= new EngineError('Stopped.');
+    this.fail(this.broken);
     this.port.terminate();
   }
 }

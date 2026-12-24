@@ -123,18 +123,37 @@ nav li + li { border-top: 1px solid var(--line); }
 .wide { width: 100%; padding: 0.8rem; font-weight: 600; }
 .habit { padding: 0.75rem 1rem; border-radius: 8px; background: var(--selected); font: 700 1.125rem/1.4 Georgia, serif; }
 .reasons { display: grid; gap: 0.35rem; padding-left: 1.25rem; list-style: disc; }
-.story { display: grid; gap: 0.5rem; }
-.story li button { width: 100%; padding: 0.4rem 0.6rem; border-color: transparent; background: none; text-align: left; }
-.story li button[aria-current] { background: var(--selected); }
-.result-line { padding: 0 0.6rem; font-weight: 700; }
-.story.aside { padding: 0.75rem; border: 1px solid var(--accent); border-radius: 8px; }
-.why-not { justify-self: start; margin-left: 0.6rem; border-color: var(--accent); }
+.story, .message { display: grid; gap: 0.5rem; }
+.result-line { font-weight: 700; }
+.branch { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding-left: 0.6rem; border-left: 3px solid var(--accent); }
+.try { padding: 0.5rem 0.75rem; border-radius: 6px; background: var(--selected); }
+.asks { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.asks button { border-color: var(--accent); }
+.replies { display: grid; gap: 0.4rem; }
+.replies ul { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.replies li + li { border-top: 1px solid var(--line); }
+.replies li button { display: grid; width: 100%; padding: 0.6rem 0.75rem; border: 0; background: none; text-align: left; }
+.replies li button:disabled { opacity: 1; background: var(--selected); }
+.earlier { display: grid; gap: 0.25rem; padding-top: 0.5rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.9375rem; }
 .story-controls { display: flex; gap: 0.4rem; }
 .story-controls button { padding: 0.65rem 1.1rem; }
 .story-controls .grow { flex: 1; }
 .toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
 .toggle button { padding: 0.65rem 0.4rem; }
 .toggle button[aria-pressed='true'] { background: var(--selected); border-color: var(--accent); font-weight: 600; }
+
+/* A lesson fills the screen: the board stays put and only the words beside it scroll. */
+.lesson { grid-template-rows: auto auto minmax(0, 1fr); gap: 0.5rem; height: 100vh; height: 100dvh; padding-bottom: 0; }
+.lesson nav { gap: 0.75rem; }
+.lesson nav a { flex: none; }
+.lesson nav span { text-align: right; line-height: 1.35; }
+.lesson .board { width: min(100%, 52vh); width: round(down, min(100%, 52dvh), 16px); }
+.lesson-panel { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0.75rem; overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 2px 1.5rem; }
+@media (min-width: 56rem) {
+  .lesson { grid-template: auto minmax(0, 1fr) / minmax(0, 1.2fr) minmax(0, 1fr); gap: 0.5rem 1.5rem; max-width: 72rem; }
+  .lesson nav { grid-column: 1 / -1; }
+  .lesson .board { align-self: start; width: round(down, min(100%, 100dvh - 6rem), 16px); }
+}
 
 @media (max-width: 62rem) {
   .layout { grid-template-columns: minmax(0, 1fr); }

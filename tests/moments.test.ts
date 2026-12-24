@@ -51,6 +51,24 @@ group('talking to Stockfish', () => {
     expect(port.sent.slice(-2)).toEqual([`position fen ${START}`, 'go nodes 500 movetime 100']);
   });
 
+  it('asks for several moves at once, one question at a time, then goes back to one', async () => {
+    let asking = 0;
+    const port = fakeEngine((message) => {
+      if (!message.startsWith('go')) return [];
+      asking++;
+      return ['info multipv 1 score cp 40 pv e2e4', 'info multipv 2 score cp 30 pv d2d4', 'info multipv 2 score cp 35 pv g1f3', 'info multipv 3 score cp 20 pv e2e4', `bestmove ${asking}`];
+    });
+    const engine = await Engine.start(port);
+    const [several, one] = await Promise.all([engine.evaluateOptions(START, LIMIT, 3), engine.evaluate(START, LIMIT)]);
+    expect(several.map(({ line }) => line[0])).toEqual(['e2e4', 'g1f3']); // no move twice
+    expect(one.line[0]).toBe('e2e4');
+    expect(port.sent.slice(2)).toEqual([
+      'isready',
+      'setoption name MultiPV value 3', `position fen ${START}`, 'go nodes 1 movetime 1',
+      'setoption name MultiPV value 1', `position fen ${START}`, 'go nodes 1 movetime 1',
+    ]);
+  });
+
   it('reports a crash instead of waiting forever', async () => {
     const engine = await Engine.start(fakeEngine(() => []));
     const waiting = engine.evaluate(START, LIMIT);

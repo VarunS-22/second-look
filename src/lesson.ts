@@ -102,7 +102,7 @@ export interface Verdict {
 }
 
 /** A move this close to the best one is as good for learning purposes. */
-const CLOSE_ENOUGH = 7;
+export const CLOSE_ENOUGH = 7;
 
 /** Judges the move you chose, asking Stockfish only when the answer isn't already known. */
 export async function judge(moment: Moment, choice: Position, engine: () => Promise<Engine>): Promise<Verdict> {

@@ -142,8 +142,12 @@ function castlingClear(fen: string, color: Side): boolean {
   return (rights.k && empty('fg')) || (rights.q && empty('bcd'));
 }
 
-/** What a move of yours achieves, most important first. Each reads after the word "It". */
-export function reasonsFor(fen: string, move: Move): string[] {
+/** Whose move is being described, so the text can say "your knight" or "their knight". */
+export type Mover = 'you' | 'them';
+
+/** What a move achieves, most important first. Each reads after the word "It". */
+export function reasonsFor(fen: string, move: Move, mover: Mover = 'you'): string[] {
+  const [own, enemy, taker] = mover === 'you' ? ['your', 'the', 'they'] : ['their', 'your', 'you'];
   const me = move.color;
   const them = flip(me);
   const reasons: string[] = [];
@@ -151,47 +155,48 @@ export function reasonsFor(fen: string, move: Move): string[] {
   if (after.isCheckmate()) return ['is checkmate'];
 
   if (move.captured) {
-    const target = `the ${NAME[move.captured]} on ${move.to}`;
+    const target = `${enemy} ${NAME[move.captured]} on ${move.to}`;
     if (!canTakeBack(move)) reasons.push(`takes ${target}, and nothing can take back`);
     else if (VALUE[move.captured] > VALUE[move.piece]) {
-      reasons.push(`takes ${target}, which is worth more than your ${NAME[move.piece]}`);
+      reasons.push(`takes ${target}, which is worth more than ${own} ${NAME[move.piece]}`);
     } else reasons.push(`takes ${target}`);
   }
-  if (move.promotion) reasons.push(`turns your pawn into a ${NAME[move.promotion]}`);
+  if (move.promotion) reasons.push(`turns ${own} pawn into a ${NAME[move.promotion]}`);
 
   // Things they could have won before, but can't any more.
   const dangerBefore = winnable(fen, them);
   const dangerAfter = winnable(move.after, them);
   if (!dangerAfter.has(move.to)) {
     const saved = biggest([...dangerBefore.values()].filter((t) => t.square !== move.from && !dangerAfter.has(t.square)));
-    if (dangerBefore.has(move.from)) reasons.push(`gets your ${NAME[move.piece]} out of danger`);
-    if (saved.length) reasons.push(`protects your ${at(saved[0])}, which they could have won`);
+    if (dangerBefore.has(move.from)) reasons.push(`gets ${own} ${NAME[move.piece]} out of danger`);
+    if (saved.length) reasons.push(`protects ${own} ${at(saved[0])}, which ${taker} could have won`);
   }
 
   // Things you can win next that you couldn't before.
   if (after.inCheck()) reasons.push('gives check');
   const threats = newThreats(move);
   if (threats.length > 1) {
-    reasons.push(`attacks two things at once: the ${at(threats[0])} and the ${at(threats[1])}`);
-  } else if (threats.length) reasons.push(`threatens to take the ${at(threats[0])}`);
+    reasons.push(`attacks two things at once: ${enemy} ${at(threats[0])} and ${enemy} ${at(threats[1])}`);
+  } else if (threats.length) reasons.push(`threatens to take ${enemy} ${at(threats[0])}`);
 
   if (move.isKingsideCastle() || move.isQueensideCastle()) {
-    reasons.push('gets your king to safety and brings a rook into the game');
+    reasons.push(`gets ${own} king to safety and brings a rook into the game`);
   }
   if (isHome(move.piece, move.from, me)) reasons.push(`brings a new ${NAME[move.piece]} into the game`);
   else if (!move.captured && DIRECTIONS[move.piece]) {
     const [was, now] = [reach(fen, move.from).length, reach(move.after, move.to).length];
-    if (now >= was + 3) reasons.push(`gives your ${NAME[move.piece]} more to do: it reaches ${now} squares instead of ${was}`);
+    if (now >= was + 3) reasons.push(`gives ${own} ${NAME[move.piece]} more to do: it reaches ${now} squares instead of ${was}`);
   }
   if (move.piece !== 'k' && !castlingClear(fen, me) && castlingClear(move.after, me)) {
-    reasons.push('clears the way for you to castle');
+    reasons.push(`clears the way for ${mover} to castle`);
   }
   if (move.piece === 'p' && /^[de][45]$/.test(move.to) && !move.captured) reasons.push('claims space in the centre');
   return reasons;
 }
 
-/** What's wrong with a move of yours. Each is a full sentence. */
-export function problemsWith(fen: string, move: Move): string[] {
+/** What's wrong with a move. Each is a full sentence. */
+export function problemsWith(fen: string, move: Move, mover: Mover = 'you'): string[] {
+  const own = mover === 'you' ? 'your' : 'their';
   const them = flip(move.color);
   const problems: string[] = [];
   const before = winnable(fen, them);
@@ -203,25 +208,27 @@ export function problemsWith(fen: string, move: Move): string[] {
       if (net > 0) {
         problems.push(
           target.free
-            ? `Your ${NAME[target.piece]} on ${target.square} has nothing protecting it.`
-            : `Your ${NAME[target.piece]} on ${target.square} can be taken by something worth less.`,
+            ? `${capital(own)} ${NAME[target.piece]} on ${target.square} has nothing protecting it.`
+            : `${capital(own)} ${NAME[target.piece]} on ${target.square} can be taken by something worth less.`,
         );
       }
-    } else if (before.has(target.square)) problems.push(`It doesn't save your ${at(target)}, which was already in danger.`);
-    else problems.push(`It leaves your ${at(target)} ${target.free ? 'with nothing protecting it' : 'open to attack'}.`);
+    } else if (before.has(target.square)) problems.push(`It doesn't save ${own} ${at(target)}, which was already in danger.`);
+    else problems.push(`It leaves ${own} ${at(target)} ${target.free ? 'with nothing protecting it' : 'open to attack'}.`);
   }
   if (canCastle(fen, move.color) && !canCastle(move.after, move.color) && !/^O-O/.test(move.san)) {
-    problems.push('Your king can no longer castle to safety.');
+    problems.push(`${capital(own)} king can no longer castle to safety.`);
   }
   return problems.slice(0, 2);
 }
 
 export interface StoryStep {
   position: Position;
+  /** The move as squares, such as "g1f3", the way Stockfish writes it. */
+  uci: string;
   /** What this move does, in a sentence. */
   text: string;
   /** Set when this capture could be answered by taking back, but the line plays something else. */
-  untaken?: { by: 'you' | 'them'; before: string; capture: string; retake: string };
+  untaken?: { by: Mover; retake: string };
 }
 
 export interface Story {
@@ -230,6 +237,8 @@ export interface Story {
   net: number;
   /** How it ends, such as "You end up a pawn down." Empty if nothing was won or lost. */
   result: string;
+  /** Whether captures had stopped by the end, so `net` can be trusted. */
+  settled: boolean;
 }
 
 const LONGEST_STORY = 9;
@@ -259,13 +268,14 @@ function describeBalance(won: string, lost: string, net: number): string {
 /**
  * Tells a line of moves as a story, stopping once its point has been made.
  * `mine` is your colour, so the text can say "you" and "your".
+ * `turningPoint` is the move the story is really about, when it isn't the first one.
  */
-export function tellStory(fen: string, line: string[], mine: Color): Story {
+export function tellStory(fen: string, line: string[], mine: Color, turningPoint = 0): Story {
   const chess = new Chess(fen);
   const me = side(mine);
   const themName = mine === 'white' ? 'Black' : 'White';
   const moves: Move[] = [];
-  for (const uci of line.slice(0, LONGEST_STORY + 1)) {
+  for (const uci of line.slice(0, turningPoint + LONGEST_STORY + 1)) {
     moves.push(chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }));
   }
 
@@ -298,7 +308,10 @@ export function tellStory(fen: string, line: string[], mine: Color): Story {
     // The first moment the final score is reached and stays that way.
     const lastDifferent = settled.findLastIndex((total) => total.net !== final.net);
     end = settled[lastDifferent + 1].i;
-  } else end = Math.min(QUIET_STORY, moves.length - 1);
+  } else end = -1;
+  // Nothing changes hands after the turning point, so just show a few moves.
+  const padded = mate === -1 && end < turningPoint;
+  if (padded) end = Math.min(turningPoint + QUIET_STORY, moves.length - 1);
 
   const steps = moves.slice(0, end + 1).map((move, i): StoryStep => {
     const mineToo = move.color === me;
@@ -325,22 +338,28 @@ export function tellStory(fen: string, line: string[], mine: Color): Story {
       else text += threats[0].from === move.to ? `, going after ${named[0]}.` : `, which opens an attack on ${named[0]}.`;
     }
     const next = moves[i + 1];
-    const step: StoryStep = { position: toPosition(move), text };
+    const step: StoryStep = { position: toPosition(move), uci: move.lan, text };
     if (move.captured && next?.to !== move.to) {
       const retake = new Chess(move.after).moves({ verbose: true }).filter((reply) => reply.to === move.to);
       const cheapest = retake.sort((a, b) => VALUE[a.piece] - VALUE[b.piece])[0];
       if (cheapest) {
-        step.untaken = { by: mineToo ? 'them' : 'you', before: move.before, capture: move.lan, retake: cheapest.lan };
+        step.untaken = { by: mineToo ? 'them' : 'you', retake: cheapest.lan };
       }
     }
     return step;
   });
 
-  const total = totals[end];
+  // Padding can stop halfway through an exchange, so use the final count there.
+  const total = padded ? final : totals[end];
   let result = '';
   if (mate !== -1) result = moves[mate].color === me ? 'You win.' : 'You lose the game.';
   else if (final?.net && total) result = describeBalance(total.won, total.lost, total.net);
-  return { steps, net: mate !== -1 ? (moves[mate].color === me ? 100 : -100) : (final?.net ?? 0), result };
+  return {
+    steps,
+    net: mate !== -1 ? (moves[mate].color === me ? 100 : -100) : (final?.net ?? 0),
+    result,
+    settled: mate !== -1 || !!final,
+  };
 }
 
 /** Simple facts about how comfortable a side is, for comparing where two lines end up. */
@@ -442,4 +461,10 @@ export function activity(fen: string, mine: Color): Activity[] {
     .sort((a, b) => a.squares - b.squares || a.squares / MOST[a.piece]! - b.squares / MOST[b.piece]!);
 }
 
-export const sentence = (reasons: string[]): string => (reasons.length ? capital(`it ${list(reasons)}.`) : '');
+/** "It takes the pawn on d4. It also gives check." */
+export function sentence([first, ...rest]: string[]): string {
+  if (!first) return '';
+  // Reasons with a ", which…" part go last, so what follows isn't read as belonging to them.
+  const others = rest.sort((a, b) => Number(a.includes(',')) - Number(b.includes(',')));
+  return `It ${first}.${others.length ? ` It also ${list(others)}.` : ''}`;
+}
