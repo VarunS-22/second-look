@@ -233,3 +233,26 @@ Players often skip a good move because they fear a reply that doesn't actually w
 "Why this move?" uses the same comparison to show your opponent's choices side by side. Results are remembered while you're on that screen, so asking again is instant.
 
 The start of the line is always kept with it. That way "You end up a pawn up" means compared with where the lesson began, not with where you left the main line.
+
+## 10. Finding the good moves that mattered
+
+Code: [`src/highlights.ts`](../src/highlights.ts) for the rules, [`src/HighlightView.tsx`](../src/HighlightView.tsx) for the screens
+
+**What makes a good move matter?** Playing Stockfish's favourite move isn't enough, because most natural moves are. What counts is how much worse the *next best* move was. If that would have cost you 10 points of winning chance or more, finding yours made a real difference.
+
+**Choosing where to look.** Comparing two moves at every position would take too long on a phone. So the app first uses the check it has already done to pick up to eight promising moves per game: ones that win something, save something or answer a slip. Only those get a closer look, using MultiPV from section 5. It leaves out simply taking back a piece, since most people do that anyway. In a test on 82 games, just over half of the moves that mattered most were recaptures.
+
+**Naming the idea.** Each idea is a small rule checked on the board. A few examples:
+
+| Idea | Rule |
+|---|---|
+| Two threats at once (a fork) | The piece you moved attacks two new things, or one thing with check |
+| Winning the piece behind (a skewer) | You give check, the king steps aside, and your piece takes what stood behind it |
+| Opening a line | The square you left was between one of your pieces and something it can now win |
+| A pawn on the run | No enemy pawn can block or capture it on its way to the end |
+
+A move with no recognised idea isn't shown. A made-up reason would be worse than none.
+
+**What it led to.** This part comes from the game itself, not from Stockfish. The app follows the piece you moved for the next few turns to see what it took, and compares your winning chances before and after. If the advantage slipped away later, it says that too.
+
+**Asking first.** You guess the idea before you see it. The wrong answers are ideas whose rules don't fit the move, and any you could fairly argue for are left out.

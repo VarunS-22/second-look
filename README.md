@@ -22,6 +22,7 @@ It only works with finished games. It never helps during a live one.
 - Play the reply you were worried about and see whether it really works
 - Compare your opponent's best two or three choices at any point
 - Learn how to find your least active piece, and what improving it means
+- See which of your good moves really mattered, and the bigger idea behind each one
 - Leave with one habit to focus on for your next two games
 - Step through each game with clocks and the time spent on every move
 - Load older games, and pick up where you left off in the same browser
@@ -55,10 +56,11 @@ React and TypeScript, with no server: your browser talks to Lichess directly, St
 | `src/explain.ts` | Works out why a move was strong or weak |
 | `src/replies.ts` | Compares what your opponent could play |
 | `src/lesson.ts` | The teaching rules: questions, judging answers and choosing a focus |
+| `src/highlights.ts` | Finds the good moves that mattered and names the idea behind them |
 | `src/storage.ts` | Saves games in the browser |
 | `src/Board.tsx` | Draws the board |
-| `src/stage.ts`, `src/useStory.tsx`, `src/useEngine.ts` | Shared parts of a lesson: the board, playing out moves, and Stockfish |
-| `src/KeyMoments.tsx`, `src/MomentView.tsx`, `src/LearnView.tsx`, `src/FinishView.tsx`, `src/GameView.tsx`, `src/App.tsx` | The screens |
+| `src/LessonShell.tsx`, `src/stage.ts`, `src/useStory.tsx`, `src/useEngine.ts` | Shared parts of a lesson: the board, playing out moves, and Stockfish |
+| `src/KeyMoments.tsx`, `src/MomentView.tsx`, `src/LearnView.tsx`, `src/HighlightView.tsx`, `src/FinishView.tsx`, `src/GameView.tsx`, `src/App.tsx` | The screens |
 
 ## Credits and licence
 
