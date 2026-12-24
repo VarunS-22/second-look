@@ -1,19 +1,18 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
-import { Board } from './Board';
 import type { Arrow } from './Board';
 import { isExplained, problemsWith, reasonsFor, sentence, tellStory } from './explain';
 import type { Why } from './explain';
 import type { Position } from './game';
 import { opponentOf } from './KeyMoments';
 import { LearnView } from './LearnView';
+import { LessonShell } from './LessonShell';
 import { LESSONS, explainMoment, forcingMoves, isForcing, judge, lessonFor, momentKey, play } from './lesson';
 import type { Answer, Verdict } from './lesson';
 import type { Color, LichessGame } from './lichess';
 import { outcome } from './moments';
 import type { Moment, Option } from './moments';
-import { StageContext, useStage } from './stage';
-import type { Scene } from './stage';
+import { useStage } from './stage';
 import { useEngine } from './useEngine';
 import { useStory } from './useStory';
 
@@ -388,30 +387,23 @@ export function MomentView({ moments, index, games, answers, onAnswer, learning 
   const next = ahead !== -1 ? ahead : undone;
 
   const why = explainMoment(moment);
-  const [scene, setScene] = useState<Scene>({ position: moment.before });
-
-  // The newest message is always at the top, so go back there whenever something happens.
-  const panel = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    panel.current?.scrollTo(0, 0);
-  }, [answer.step, learning, scene.position]);
-
   const props = { moment, why, answer, onAnswer };
   const here = `#moment/${index + 1}`;
   return (
-    <StageContext value={setScene}>
-    <main className="moment lesson">
-      <nav aria-label="Lesson">
-        {learning ? <a href={here}>‹ Back</a> : <a href="#">‹ Home</a>}
-        <span className="muted small">
+    <LessonShell
+      start={moment.before}
+      side={moment.side}
+      screen={`${answer.step} ${learning}`}
+      back={learning ? { href: here, label: 'Back' } : { href: '#', label: 'Home' }}
+      place={
+        <>
           Moment {index + 1} of {moments.length}
           {!learning && `, step ${STEPS.indexOf(answer.step) + 1} of ${STEPS.length}`}
           <br />
           Move {moment.moveNumber} vs {opponentOf(moment, games)}, you're {name(moment.side)}
-        </span>
-      </nav>
-      <Board {...scene} orientation={moment.side} />
-      <div className="lesson-panel" ref={panel}>
+        </>
+      }
+    >
       {learning ? (
         <LearnView lesson={learning === 'pieces' ? 'plan' : lessonFor(moment)} moment={moment} back={here} />
       ) : answer.step === 'scan' ? (
@@ -430,8 +422,6 @@ export function MomentView({ moments, index, games, answers, onAnswer, learning 
           here={here}
         />
       )}
-      </div>
-    </main>
-    </StageContext>
+    </LessonShell>
   );
 }

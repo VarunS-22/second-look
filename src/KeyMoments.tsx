@@ -5,7 +5,7 @@ import type { LichessGame } from './lichess';
 import type { Moment } from './moments';
 import type { useMoments } from './useMoments';
 
-export const opponentOf = (moment: Moment, games: LichessGame[]) =>
+export const opponentOf = (moment: Pick<Moment, 'gameId' | 'side'>, games: LichessGame[]) =>
   playerName(games.find((game) => game.id === moment.gameId)!.players[other(moment.side)]);
 
 interface PanelProps {

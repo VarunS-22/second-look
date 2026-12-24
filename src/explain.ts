@@ -8,7 +8,7 @@ import type { Position } from './game';
 import type { Color } from './lichess';
 import { toPosition } from './positions';
 
-const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+export const VALUE: Record<PieceSymbol, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
 export const NAME: Record<PieceSymbol, string> = {
   p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king',
 };
@@ -18,7 +18,7 @@ const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
 const list = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
-interface Target {
+export interface Target {
   square: Square;
   piece: PieceSymbol;
   /** Pawns' worth won even if the capturing piece is taken back. */
@@ -88,10 +88,10 @@ export function winnable(fen: string, color: Side): Map<Square, Target> {
   return targets;
 }
 
-const canTakeBack = (move: Move): boolean => canRetake(new Chess(move.after), move.to);
+export const canTakeBack = (move: Move): boolean => canRetake(new Chess(move.after), move.to);
 
 /** New things `move` lets the same side win next. */
-function newThreats(move: Move): Target[] {
+export function newThreats(move: Move): Target[] {
   const already = winnable(move.before, move.color);
   return biggest([...winnable(move.after, move.color).values()].filter((target) => !already.has(target.square)));
 }
@@ -135,7 +135,7 @@ export function reach(fen: string, square: string): string[] {
 const canCastle = (fen: string, color: Side) => /[KQ]/.test(fen.split(' ')[2].replace(color === 'w' ? /[kq]/g : /[KQ]/g, '').toUpperCase());
 
 /** Whether the squares between king and rook are empty on a side where castling is still allowed. */
-function castlingClear(fen: string, color: Side): boolean {
+export function castlingClear(fen: string, color: Side): boolean {
   const chess = new Chess(fen);
   const rights = chess.getCastlingRights(color);
   const empty = (files: string) => [...files].every((file) => !chess.get(`${file}${homeRank(color)}` as Square));

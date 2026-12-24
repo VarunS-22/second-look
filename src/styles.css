@@ -139,6 +139,7 @@ nav li + li { border-top: 1px solid var(--line); }
 .story-controls button { padding: 0.65rem 1.1rem; }
 .story-controls .grow { flex: 1; }
 .toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+.toggle.three { grid-template-columns: repeat(3, 1fr); }
 .toggle button { padding: 0.65rem 0.4rem; }
 .toggle button[aria-pressed='true'] { background: var(--selected); border-color: var(--accent); font-weight: 600; }
 

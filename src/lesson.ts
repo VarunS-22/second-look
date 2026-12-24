@@ -131,6 +131,8 @@ export interface Session {
   /** When the newest of these games was played. */
   lastGameAt: number;
   answers: Record<string, Answer>;
+  /** The good moves you've looked at, and whether you saw the idea straight away. */
+  ideas?: Record<string, boolean>;
   /** Set once you finish. */
   focus?: Lesson;
 }

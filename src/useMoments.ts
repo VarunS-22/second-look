@@ -94,6 +94,7 @@ export function useMoments(games: LichessGame[], username: string) {
 
   return {
     ready,
+    evaluations,
     status,
     error,
     seconds,

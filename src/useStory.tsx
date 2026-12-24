@@ -207,7 +207,7 @@ export function useStory({ main, before, mine, firstStep = -1, intro, end }: Opt
         )}
         {branch?.state === 'failed' && <p>Stockfish couldn't check that one. Go back and try again.</p>}
         {step === last && last >= 0 && !thinking && branch?.state !== 'failed' && (
-          <p className="result-line">{branch?.reply?.outcome || story.result || 'Nothing is won or lost straight away.'}</p>
+          <p className="result-line">{branch?.reply?.outcome || story.result || (story.settled ? 'Nothing is won or lost straight away.' : "It isn't settled yet: pieces can still be taken here.")}</p>
         )}
       </div>
       {playable && !branch && step >= 0 && (

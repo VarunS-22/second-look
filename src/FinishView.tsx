@@ -7,10 +7,12 @@ interface Props {
   moments: Moment[];
   answers: Record<string, Answer>;
   onFocus: (focus: Lesson) => void;
+  /** How many good moves are waiting to be looked at. */
+  goodMoves: number;
 }
 
 /** The end of a session: one habit to carry into your next games. */
-export function FinishView({ moments, answers, onFocus }: Props) {
+export function FinishView({ moments, answers, onFocus, goodMoves }: Props) {
   const focus = pickFocus(moments);
   const done = moments.map((moment) => answers[momentKey(moment)]).filter((answer) => answer?.step === 'review');
   const found = done.reduce((sum, answer) => sum + answer.found.length, 0);
@@ -32,7 +34,12 @@ export function FinishView({ moments, answers, onFocus }: Props) {
         {total > 0 && <li>You found {found} of {total} checks and captures.</li>}
         <li>You found a strong move first time in {solved} of {done.length} moments.</li>
       </ul>
-      <a className="button primary wide" href="#">Done</a>
+      {goodMoves > 0 && (
+        <a className="button primary wide" href="#good/1">
+          Now see {goodMoves === 1 ? 'a move' : `${goodMoves} moves`} you got right
+        </a>
+      )}
+      <a className={goodMoves ? 'button wide' : 'button primary wide'} href="#">Done</a>
     </main>
   );
 }

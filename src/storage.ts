@@ -1,11 +1,13 @@
 /** Saves progress in this browser only. Nothing is sent anywhere. */
 import type { Evaluation } from './engine';
 import type { Session } from './lesson';
+import type { Comparisons } from './highlights';
 import type { LichessGame } from './lichess';
 
 const KEY = 'second-look:v1';
 const EVALUATIONS_KEY = 'second-look:evaluations:v2';
 const UNFINISHED_KEY = 'second-look:unfinished:v1';
+const COMPARISONS_KEY = 'second-look:comparisons:v1';
 const SESSION_KEY = 'second-look:session:v1';
 
 export interface Saved {
@@ -35,6 +37,7 @@ export function clear(): void {
     localStorage.removeItem(KEY);
     localStorage.removeItem(EVALUATIONS_KEY);
     localStorage.removeItem(UNFINISHED_KEY);
+    localStorage.removeItem(COMPARISONS_KEY);
     localStorage.removeItem(SESSION_KEY);
   } catch {
     // Nothing was saved, so there is nothing to clear.
@@ -56,6 +59,24 @@ export function saveEvaluation(gameId: string, evaluations: Evaluation[]): void 
     localStorage.setItem(EVALUATIONS_KEY, JSON.stringify({ ...loadEvaluations(), [gameId]: evaluations }));
   } catch {
     // Not saved, so this game will be checked again next time.
+  }
+}
+
+/** Your best moves compared with the next best, by game. */
+export function loadComparisons(): Record<string, Comparisons> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(COMPARISONS_KEY) ?? '{}');
+    return saved && typeof saved === 'object' ? (saved as Record<string, Comparisons>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveComparisons(gameId: string, comparisons: Comparisons): void {
+  try {
+    localStorage.setItem(COMPARISONS_KEY, JSON.stringify({ ...loadComparisons(), [gameId]: comparisons }));
+  } catch {
+    // Not saved, so this game will be compared again next time.
   }
 }
 
