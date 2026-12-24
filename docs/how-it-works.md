@@ -144,6 +144,21 @@ We talk to it in **UCI**, a language of plain text messages that most chess prog
 
 One trap: the score is from the view of whoever is **to move**, so it flips sign every turn. `parseInfo` converts everything to White's view.
 
+### Asking for more than one move
+
+Normally Stockfish reports only its favourite move. To compare a few, we change a setting called **MultiPV**:
+
+```
+→ setoption name MultiPV value 3
+→ position fen …
+→ go nodes 90000 movetime 2500
+← info depth 11 multipv 1 score cp 32 pv f6e4 …      Its first choice
+← info depth 11 multipv 2 score cp -95 pv d6c5 …     Its second
+← info depth 11 multipv 3 score cp -120 pv e7c8 …    Its third
+```
+
+Three moves need more thinking than one, so we allow three times as many nodes. Stockfish answers one question at a time, so `engine.ts` makes any others wait in a queue.
+
 ### Which Stockfish?
 
 We use the "lite, single-threaded" build. It's 2 MB instead of about 99 MB, and it works on simple hosting such as GitHub Pages. The faster multi-threaded builds need special server headers that GitHub Pages can't send.
@@ -203,3 +218,18 @@ Stockfish gives a score and a line of moves. It never says why. The app works th
 **The piece doing the least.** We count the squares each knight, bishop and rook could move to, the way you would by eye. The lowest count is the piece to improve. A better square has to give it more squares, be safe from capture, and be a move Stockfish agrees with. This is a rule of thumb: a piece with few squares can still be doing an important job, such as guarding your king.
 
 **When there's no simple reason.** Some mistakes only matter many moves later. The app says so instead of inventing a reason, and prefers mistakes it can explain when choosing your key moments.
+
+## 9. "But what if they play this?"
+
+Code: [`src/replies.ts`](../src/replies.ts) for the comparison, [`src/useStory.tsx`](../src/useStory.tsx) for the board
+
+Players often skip a good move because they fear a reply that doesn't actually work. So whenever it's your opponent's turn in a line, you can play a move for them.
+
+1. We ask Stockfish for the best three moves in that position. If yours isn't one of them, we ask about it separately.
+2. We compare winning chances. Within 7 points of the best move is "nearly as good". More than that is "worse for them".
+3. In a one-sided game, winning chances barely move even when a queen is lost. So a reply that loses at least two more pawns' worth of pieces also counts as worse.
+4. For a worse reply, the same rules as section 8 say what's wrong with it and why your best answer works. Then you can play it out.
+
+"Why this move?" uses the same comparison to show your opponent's choices side by side. Results are remembered while you're on that screen, so asking again is instant.
+
+The start of the line is always kept with it. That way "You end up a pawn up" means compared with where the lesson began, not with where you left the main line.

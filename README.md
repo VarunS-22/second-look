@@ -19,6 +19,8 @@ It only works with finished games. It never helps during a live one.
 - Find the moments that mattered most in your two newest games, using Stockfish on your own device
 - Work through each one on the board: find the checks and captures, choose a move, then spot your opponent's best reply
 - See why a move was strong or weak, played out one move at a time in plain words
+- Play the reply you were worried about and see whether it really works
+- Compare your opponent's best two or three choices at any point
 - Learn how to find your least active piece, and what improving it means
 - Leave with one habit to focus on for your next two games
 - Step through each game with clocks and the time spent on every move
@@ -51,6 +53,7 @@ React and TypeScript, with no server: your browser talks to Lichess directly, St
 | `src/engine.ts` | Sends positions to Stockfish and reads its answers |
 | `src/moments.ts` | Decides which moves mattered and what to say about them |
 | `src/explain.ts` | Works out why a move was strong or weak |
+| `src/replies.ts` | Compares what your opponent could play |
 | `src/lesson.ts` | The teaching rules: questions, judging answers and choosing a focus |
 | `src/storage.ts` | Saves games in the browser |
 | `src/Board.tsx` | Draws the board |
