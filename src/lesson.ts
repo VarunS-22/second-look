@@ -133,6 +133,8 @@ export interface Session {
   answers: Record<string, Answer>;
   /** The good moves you've looked at, and whether you saw the idea straight away. */
   ideas?: Record<string, boolean>;
+  /** Openings you've practised, by game, with your score. */
+  openings?: Record<string, string>;
   /** Set once you finish. */
   focus?: Lesson;
 }

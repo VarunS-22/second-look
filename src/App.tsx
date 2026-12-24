@@ -3,6 +3,8 @@ import type { FormEvent } from 'react';
 import { GameView } from './GameView';
 import { FinishView } from './FinishView';
 import { HighlightView } from './HighlightView';
+import { OpeningView } from './OpeningView';
+import { OpeningsPanel } from './OpeningsPanel';
 import { HighlightsPanel } from './HighlightsPanel';
 import { KeyMomentsPanel } from './KeyMoments';
 import { MomentView } from './MomentView';
@@ -15,6 +17,7 @@ import type { LichessGame } from './lichess';
 import * as storage from './storage';
 import { useHighlights } from './useHighlights';
 import { useMoments } from './useMoments';
+import { useOpenings } from './useOpenings';
 
 const PAGE = 20;
 const RESULT_LETTER = { win: 'W', loss: 'L', draw: 'D' };
@@ -107,6 +110,7 @@ export function App() {
   const current = session && lessonIds.every((id) => session.gameIds.includes(id)) ? session : null;
   const coach = useMoments(lessonGames, username);
   const good = useHighlights(lessonGames, username, coach.evaluations, coach.ready);
+  const openings = useOpenings(lessonGames, games, username, coach.evaluations, coach.ready);
   const hash = useHash();
   const [, momentNumber, learning] = /^#moment\/(\d+)(?:\/(learn|pieces))?$/.exec(hash) ?? [];
   const momentIndex = Number(momentNumber) - 1;
@@ -120,6 +124,8 @@ export function App() {
     updateSession((s) => ({ ...s, answers: { ...s.answers, [key]: answer } }));
   const saveIdea = (key: string, seen: boolean) =>
     updateSession((s) => ({ ...s, ideas: { ...s.ideas, [key]: seen } }));
+  const savePractice = (gameId: string, score: string) =>
+    updateSession((s) => ({ ...s, openings: { ...s.openings, [gameId]: score } }));
   const saveFocus = (focus: Lesson) => updateSession((s) => ({ ...s, focus }));
 
   const selected = games.find((game) => game.id === selectedId);
@@ -160,6 +166,21 @@ export function App() {
   if (hash === '#finish' && coach.moments.length) {
     return <FinishView moments={coach.moments} answers={current?.answers ?? {}} onFocus={saveFocus} goodMoves={good.highlights.length} />;
   }
+  const openingIndex = Number(/^#opening\/(\d+)$/.exec(hash)?.[1]) - 1;
+  const opening = openings.lessons[openingIndex];
+  if (opening && openings.book) {
+    return (
+      <OpeningView
+        key={opening.report.gameId}
+        book={openings.book}
+        lessons={openings.lessons}
+        index={openingIndex}
+        games={lessonGames}
+        evaluations={coach.evaluations}
+        onPractised={(score) => savePractice(opening.report.gameId, score)}
+      />
+    );
+  }
   const goodIndex = Number(/^#good\/(\d+)$/.exec(hash)?.[1]) - 1;
   const highlight = good.highlights[goodIndex];
   if (highlight) {
@@ -193,6 +214,7 @@ export function App() {
         newGames={current ? gamesSince(games, current).length : 0}
       />
       {coach.ready && <HighlightsPanel state={good} games={lessonGames} ideas={current?.ideas ?? {}} />}
+      {coach.ready && <OpeningsPanel state={openings} games={lessonGames} practised={current?.openings ?? {}} />}
       <main className="layout">
         <nav aria-label="Your games">
           <h2>Your games</h2>

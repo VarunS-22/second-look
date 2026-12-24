@@ -256,3 +256,38 @@ A move with no recognised idea isn't shown. A made-up reason would be worse than
 **What it led to.** This part comes from the game itself, not from Stockfish. The app follows the piece you moved for the next few turns to see what it took, and compares your winning chances before and after. If the advantage slipped away later, it says that too.
 
 **Asking first.** You guess the idea before you see it. The wrong answers are ideas whose rules don't fit the move, and any you could fairly argue for are left out.
+
+## 11. Openings: a loop from your games and back
+
+Code: [`src/openings.ts`](../src/openings.ts) for the rules, [`src/OpeningView.tsx`](../src/OpeningView.tsx) for the screens, [`scripts/openings`](../scripts/openings) for the data
+
+### Where the theory comes from
+
+Lichess has an API for opening statistics, but the part covering players at your level needs a login:
+
+```
+GET https://explorer.lichess.ovh/lichess?speeds=rapid&ratings=1000,1200&play=e2e4,e7e5
+← 401 Unauthorized
+```
+
+So the app carries its own small opening book, `public/openings.json`. Three scripts make it once, on a computer:
+
+1. **What people really play.** Lichess publishes its games for anyone to use. We count the moves in about 140,000 games by players rated 900 to 1300.
+2. **What theory says.** Lichess also publishes a list of about 3,900 named openings. The more of them go through a move, the more of a main road it is.
+3. **How good each move is.** Stockfish scores every move in the book.
+
+Your phone downloads the finished file once per visit. There's no login and nothing to wait for.
+
+### Finding your slip
+
+We follow your game through the book. The first move that gives away half a pawn or more is the one to fix. Named gambits get more room, because they give something up on purpose. If you play something the book has never seen, the app uses the Stockfish check it already made of your game.
+
+The move it teaches isn't always Stockfish's favourite. Among the sound moves, it picks the one most named openings go through, because that's the one with ideas you can learn and reuse.
+
+### Practising what comes next
+
+Practice starts right after the better move. The app plays your opponent's most common replies, one line each, and asks for your answer. Any sound move is accepted. A line you got wrong comes round once more at the end.
+
+### Closing the loop
+
+One position can be reached by different move orders. So we compare positions, not moves: the board, whose turn it is and who may still castle. When a new game reaches a position you got wrong before, the app checks what you did this time and tells you if you fixed it.

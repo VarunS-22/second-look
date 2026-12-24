@@ -23,13 +23,15 @@ It only works with finished games. It never helps during a live one.
 - Compare your opponent's best two or three choices at any point
 - Learn how to find your least active piece, and what improving it means
 - See which of your good moves really mattered, and the bigger idea behind each one
+- See where you left known opening theory, then practise what players at your level usually play next
+- Find out when you've fixed an opening mistake from an earlier game
 - Leave with one habit to focus on for your next two games
 - Step through each game with clocks and the time spent on every move
 - Load older games, and pick up where you left off in the same browser
 
 ## What's next
 
-- [ ] A first opening lesson: the Ponziani
+- [ ] Lessons for openings you haven't played yet
 - [ ] Check whether you used your focus in your next two games
 
 ## Run it
@@ -57,13 +59,14 @@ React and TypeScript, with no server: your browser talks to Lichess directly, St
 | `src/replies.ts` | Compares what your opponent could play |
 | `src/lesson.ts` | The teaching rules: questions, judging answers and choosing a focus |
 | `src/highlights.ts` | Finds the good moves that mattered and names the idea behind them |
+| `src/openings.ts` | Compares your openings with theory and with other players' games |
 | `src/storage.ts` | Saves games in the browser |
 | `src/Board.tsx` | Draws the board |
 | `src/LessonShell.tsx`, `src/stage.ts`, `src/useStory.tsx`, `src/useEngine.ts` | Shared parts of a lesson: the board, playing out moves, and Stockfish |
-| `src/KeyMoments.tsx`, `src/MomentView.tsx`, `src/LearnView.tsx`, `src/HighlightView.tsx`, `src/FinishView.tsx`, `src/GameView.tsx`, `src/App.tsx` | The screens |
+| `src/KeyMoments.tsx`, `src/MomentView.tsx`, `src/LearnView.tsx`, `src/HighlightView.tsx`, `src/OpeningView.tsx`, `src/FinishView.tsx`, `src/GameView.tsx`, `src/App.tsx` | The screens |
 
 ## Credits and licence
 
-Built with [Chessground](https://github.com/lichess-org/chessground) (Lichess's board), [Stockfish.js](https://github.com/nmrugg/stockfish.js), [chess.js](https://github.com/jhlywa/chess.js) and the [Lichess API](https://lichess.org/api). Not affiliated with Lichess.
+Built with [Chessground](https://github.com/lichess-org/chessground) (Lichess's board), [Stockfish.js](https://github.com/nmrugg/stockfish.js), [chess.js](https://github.com/jhlywa/chess.js), the [Lichess API](https://lichess.org/api) and Lichess's free [games](https://database.lichess.org) and [opening names](https://github.com/lichess-org/chess-openings). Not affiliated with Lichess.
 
 Licensed under [GPL-3.0-or-later](LICENSE), as Chessground and Stockfish are.
