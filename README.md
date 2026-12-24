@@ -2,7 +2,15 @@
 
 A chess coach that teaches from your own Lichess games.
 
-Most game reviews tell you *what* went wrong. Second Look is being built to teach you *what to look for next time*, using positions you have already played.
+**[Try it](https://varuns-22.github.io/second-look/)** with any Lichess username. It works on phones, and there's nothing to install or sign up for.
+
+| Your last two games | Why a move was better | What you did well | Your opening |
+|---|---|---|---|
+| ![Home screen listing the moments that mattered, the good moves and the openings](docs/images/home.png) | ![A stronger move drawn on the board, with the reasons in plain words](docs/images/moment.png) | ![A good move that made two threats at once, and the idea behind it](docs/images/good-move.png) | ![The known opening move, how many players choose it, and each side's plan](docs/images/opening.png) |
+
+<sub>The player and opponents shown are made up. The moves come from anonymous games.</sub>
+
+Most game reviews tell you *what* went wrong. Second Look teaches you *what to look for next time*, using positions you have already played.
 
 ## The idea
 
@@ -43,7 +51,7 @@ npm install
 npm run dev
 ```
 
-Then open the address it prints. `npm test` runs the tests, and `npm run build` makes the version you would put online.
+Then open the address it prints. `npm test` runs the tests, and `npm run build` makes the version that goes online. Every change to `main` is tested and published by [a GitHub workflow](.github/workflows/pages.yml).
 
 ## How it's built
 

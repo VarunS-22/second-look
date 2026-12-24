@@ -59,6 +59,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; padding: 0.9rem 0; }
 header .muted { margin-right: auto; }
 .app > .error { padding-bottom: 0.75rem; }
+.app > footer { padding: 1.5rem 0 0; }
 .layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 1.5rem; align-items: start; }
 
 nav h2 { padding-bottom: 0.5rem; }

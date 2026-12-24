@@ -20,6 +20,7 @@ import { useMoments } from './useMoments';
 import { useOpenings } from './useOpenings';
 
 const PAGE = 20;
+const SOURCE = 'https://github.com/VarunS-22/second-look';
 const RESULT_LETTER = { win: 'W', loss: 'L', draw: 'D' };
 const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
 
@@ -144,7 +145,9 @@ export function App() {
           </div>
         </form>
         {error && <p className="error" role="alert">{error}</p>}
-        <p className="muted small">Your games are saved in this browser only.</p>
+        <p className="muted small">
+          Your games are saved in this browser only. <a href={SOURCE}>Source code</a>
+        </p>
       </main>
     );
   }
@@ -248,6 +251,9 @@ export function App() {
         </nav>
         <GameView key={selected.id} game={selected} username={username} />
       </main>
+      <footer className="muted small">
+        Free and open source. <a href={SOURCE}>See how it's built</a>
+      </footer>
     </div>
   );
 }

@@ -291,3 +291,28 @@ Practice starts right after the better move. The app plays your opponent's most 
 ### Closing the loop
 
 One position can be reached by different move orders. So we compare positions, not moves: the board, whose turn it is and who may still castle. When a new game reaches a position you got wrong before, the app checks what you did this time and tells you if you fixed it.
+
+## 12. Putting it online
+
+Code: [`.github/workflows/pages.yml`](../.github/workflows/pages.yml)
+
+The finished app is only files: a page, some JavaScript, Stockfish and the opening book. So it needs somewhere to keep files, not a server that runs code. **GitHub Pages** does that for free.
+
+Each time `main` changes, GitHub starts a clean computer and follows the workflow:
+
+```
+push to main ──▶ npm ci ──▶ npm test ──▶ npm run build ──▶ upload dist/ ──▶ live site
+                              │
+                              └── a failing test stops here, and the old version stays up
+```
+
+| Part | Meaning |
+|---|---|
+| `on: push` to `main` | When to run |
+| `npm ci` | Install exactly the versions in `package-lock.json` |
+| `permissions` | Read the code and publish the site, nothing more |
+| `concurrency` | One update at a time |
+
+The site lives in a folder, `/second-look/`, not at the top of the address. A path like `/engine/…` would look in the wrong place, so `vite.config.ts` sets `base: './'`, which makes every path start from the page itself.
+
+Saved games belong to one address. Progress made on a test address doesn't appear on the live one, so import your games once more there.

@@ -22,9 +22,16 @@ const moveIn = (fen: string, uci: string) => new Chess(fen).move(uci);
 const arrowFor = (uci: string, colour: Arrow['colour']): Arrow => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), colour });
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 const moveNumber = (ply: number) => Math.ceil(ply / 2);
-/** "about half a pawn", because hundredths of a pawn mean little to most people. */
+/**
+ * "about half a pawn", because hundredths of a pawn mean little to most people.
+ * Stockfish's scale stretches early in a game (a lost bishop can read as 8 pawns),
+ * so big numbers become words.
+ */
 const pawns = (cost: number) =>
-  cost >= 900 ? 'the game' : cost < 75 ? 'about half a pawn' : cost < 150 ? 'about a pawn' : `about ${Math.round(cost / 100)} pawns`;
+  cost >= 900 ? 'the game'
+    : cost >= 250 ? 'a big advantage'
+      : cost >= 150 ? 'about 2 pawns'
+        : cost >= 75 ? 'about a pawn' : 'about half a pawn';
 
 interface Grade {
   good: boolean;
